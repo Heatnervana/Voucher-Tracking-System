@@ -8,9 +8,15 @@
     <link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48 64x64" href="{{ asset('favicon.ico') }}?v=8a2a494d95a5">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body @if (! auth()->user()->must_change_password) data-saved-amounts-url="{{ route('vouchers.amount-status') }}" @endif>
+<body class="office-workspace" @if (! auth()->user()->must_change_password) data-saved-amounts-url="{{ route('vouchers.amount-status') }}" @endif>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <header class="topbar">
+        <div class="workspace-brand">
+        @if (! auth()->user()->must_change_password)
+            <button class="workspace-menu-toggle" type="button" aria-label="Navigation" aria-expanded="false" aria-controls="workspace-navigation" data-navigation-toggle hidden>
+                <svg class="interface-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+        @endif
         <a class="brand" href="{{ auth()->user()->must_change_password ? route('profile.edit') : route('vouchers.index') }}">
             <img class="ppa-logo" src="{{ asset('images/ppa-logo.png') }}" alt="" width="379" height="640">
             <span class="brand-copy">
@@ -19,6 +25,7 @@
                 <small>Port Management Office</small>
             </span>
         </a>
+        </div>
         @auth
             <div class="account">
                 @can('manage-vouchers')
@@ -48,7 +55,15 @@
     </header>
     <div class="workspace @if (auth()->user()->must_change_password) workspace-standalone @endif">
         @if (! auth()->user()->must_change_password)
-            @include('layouts.navigation')
+            <div class="workspace-nav-slot">
+                <button class="workspace-rail-toggle" type="button" aria-label="Show navigation" title="Show navigation" aria-expanded="false" aria-controls="workspace-navigation" data-rail-toggle hidden>
+                    <svg class="interface-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14m4-10 3 3-3 3"/></svg>
+                </button>
+                <div class="workspace-nav-frame">
+                    @include('layouts.navigation')
+                </div>
+            </div>
+            @include('layouts.payee-picker')
         @endif
         <div class="workspace-content">
             <main id="main-content" class="page-wrap" tabindex="-1">

@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './port-theme.css';
+@import './voucher-workspace.css';
 
 @source '../views';
 @source '../../app';

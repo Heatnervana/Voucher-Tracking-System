@@ -44,7 +44,7 @@ class VoucherLibraryUsabilityTest extends TestCase
         $response->assertSee('Clear search and filters');
     }
 
-    public function test_library_shows_quick_filters_and_summarizes_the_first_voucher(): void
+    public function test_library_keeps_filters_visible_and_opens_the_voucher_viewer(): void
     {
         $this->signIn(true);
         $voucher = Voucher::create(['checkada_no' => '123', 'dv_number' => '123456', 'payee' => 'Sample supplier',
@@ -63,11 +63,65 @@ class VoucherLibraryUsabilityTest extends TestCase
         }
         $this->assertSame(['type', 'year', 'month', 'category', 'amount_status'], $filterNames);
         $response->assertDontSee('More filters');
+        $this->assertSame(1, $xpath->query('//*[@id="voucher-preview" and @hidden]')->length);
+        $this->assertSame(0, $xpath->query('//*[@data-preview-selected]')->length);
         $this->assertSame('Sample supplier', trim($xpath->query('//*[@data-preview-title]')->item(0)->textContent));
         $this->assertSame('PHP 25.00', trim($xpath->query('//*[@data-preview-amount]')->item(0)->textContent));
-        $this->assertSame(route('vouchers.show', $voucher), $xpath->query('//*[@data-preview-open]')->item(0)->getAttribute('href'));
+        $viewer = route('vouchers.show', $voucher);
+        $rowLink = $xpath->query('//a[@aria-label="Open PDF for DV 123456"]')->item(0);
+        $panelLink = $xpath->query('//*[@data-preview-open]')->item(0);
+        $this->assertSame($viewer, $rowLink->getAttribute('href'));
+        $this->assertSame($viewer, $panelLink->getAttribute('href'));
+        $this->assertFalse($rowLink->hasAttribute('target'));
+        $this->assertFalse($panelLink->hasAttribute('target'));
 
         $this->get(route('vouchers.index', ['q' => 'no matching voucher']))->assertOk()->assertDontSee('data-preview-title', false);
+    }
+
+    public function test_staff_can_browse_years_in_descending_order_without_creating_them(): void
+    {
+        $this->signIn(false);
+        VoucherYear::create(['year' => 2024]);
+        VoucherYear::create(['year' => 2025]);
+
+        $this->get('/years')->assertOk()->assertSeeInOrder(['2026', '2025', '2024'])
+            ->assertDontSee('New year')->assertSee(route('vouchers.index', ['year' => 2025]), false);
+        $this->get(route('years.create'))->assertForbidden();
+    }
+
+    public function test_payee_directory_requires_sign_in(): void
+    {
+        $this->get('/vouchers/payees')->assertRedirect(route('login'));
+    }
+
+    public function test_staff_can_browse_payee_totals_and_filter_the_library_by_exact_payee(): void
+    {
+        $this->signIn(false);
+        VoucherYear::create(['year' => 2025]);
+
+        foreach ([['A & B Water', 2026], ['a & b water', 2025], ['A & B Water Services', 2026], ['Recycled Payee', 2026]] as $index => [$payee, $year]) {
+            $voucher = Voucher::create([
+                'checkada_no' => (string) (2300 + $index), 'dv_number' => (string) (42000 + $index),
+                'payee' => $payee, 'year' => $year, 'type' => 'CHECK', 'month' => 6,
+                'file_path' => 'vouchers/accounts-'.$index.'.pdf', 'uploaded_by' => auth()->id(),
+            ]);
+            if ($index === 3) {
+                $voucher->delete();
+            }
+        }
+
+        $this->get('/vouchers/payees')->assertOk()->assertSeeInOrder(['A & B Water', 'A & B Water Services'])
+            ->assertSee(route('vouchers.index', ['payee' => 'A & B Water']))
+            ->assertDontSee('Recycled Payee')
+            ->assertViewHas('payees', fn ($payees): bool => $payees->first()->voucher_count === 2 && $payees->count() === 2);
+
+        $this->get('/vouchers/payees?q=Services', ['X-Payee-Picker' => '1'])->assertOk()
+            ->assertSee('data-payee-directory', false)->assertSee('A & B Water Services')
+            ->assertDontSee('<!doctype html>', false);
+
+        $this->get(route('vouchers.index', ['payee' => 'A & B Water']))->assertOk()
+            ->assertSee('Remove Payee · A & B Water')
+            ->assertViewHas('vouchers', fn ($vouchers): bool => $vouchers->pluck('dv_number')->all() === ['42000', '42001']);
     }
 
     public function test_library_has_a_separate_month_column_for_administrators_and_staff(): void

@@ -83,6 +83,7 @@ jobs:
           export APP_CONFIG_CACHE="${fixture#"$PWD"/}/config.php"
           php tests/Browser/fixture.php prepare "$fixture" http://127.0.0.1:8765
           php tests/Browser/fixture.php seed-parallel "$fixture" 0
+          php tests/Browser/fixture.php seed-workspace "$fixture"
           npx playwright test
 
   windows-configuration:

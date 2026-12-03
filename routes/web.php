@@ -28,7 +28,9 @@ Route::middleware(['auth', 'auth.session'])->group(function (): void {
     Route::middleware('password.changed')->group(function (): void {
         Route::redirect('/', '/vouchers');
         Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+        Route::get('/vouchers/payees', [VoucherController::class, 'payees'])->name('vouchers.payees');
         Route::get('/vouchers/amount-status', [VoucherController::class, 'savedAmountStatus'])->name('vouchers.amount-status');
+        Route::get('/years', [YearController::class, 'index'])->name('years.index');
         Route::middleware('can:manage-accounts')->group(function (): void {
             Route::get('/activity', [ActivityLogController::class, 'index'])->name('activity.index');
             Route::resource('accounts', AccountController::class)->except('show');

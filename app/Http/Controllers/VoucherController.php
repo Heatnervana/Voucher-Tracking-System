@@ -19,6 +19,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -49,6 +50,7 @@ class VoucherController extends Controller
     {
         $rules = [
             'q' => ['nullable', 'string', 'max:100'],
+            'payee' => ['nullable', 'string', 'max:255'],
             'year' => ['nullable', 'integer', 'exists:years,year'],
             'type' => ['nullable', Rule::in(['ADA', 'CHECK'])],
             'month' => ['nullable', 'integer', 'between:1,12'],
@@ -62,6 +64,7 @@ class VoucherController extends Controller
 
         $filters = $request->validate($rules);
         $vouchers = Voucher::with('uploader')->search($filters['q'] ?? null)
+            ->when(isset($filters['payee']), fn ($query) => $query->whereRaw('payee COLLATE NOCASE = ?', [$filters['payee']]))
             ->when($filters['year'] ?? null, fn ($query, $year) => $query->where('year', $year))
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
             ->when($filters['month'] ?? null, fn ($query, $month) => $query->where('month', $month))
@@ -90,6 +93,35 @@ class VoucherController extends Controller
             'missingAmountCount' => Voucher::needsAmount()->count(),
             'missingCategoryCount' => $request->user()->can('manage-vouchers') ? Voucher::needsUtilityCategory()->count() : 0,
         ]);
+    }
+
+    public function payees(Request $request): Response
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $term = $filters['q'] ?? '';
+        $payees = Voucher::query()
+            ->selectRaw('MIN(payee) as payee, COUNT(*) as voucher_count')
+            ->where('payee', '<>', '')
+            ->when($term !== '', fn ($query) => $query->where('payee', 'like', '%'.$term.'%'))
+            ->groupByRaw('payee COLLATE NOCASE')
+            ->orderByRaw('MIN(payee) COLLATE NOCASE')
+            ->simplePaginate(20)
+            ->appends(array_filter(['q' => $term], fn ($value) => $value !== ''));
+
+        $data = compact('payees', 'term');
+        $headers = [
+            'Cache-Control' => 'private, no-store',
+            'Vary' => 'X-Payee-Picker',
+        ];
+
+        if ($request->header('X-Payee-Picker') === '1') {
+            return response(view('vouchers.payees', $data)->fragment('payee-directory'), 200, $headers);
+        }
+
+        return response()->view('vouchers.payees', $data, 200, $headers);
     }
 
     public function savedAmountStatus(Request $request): JsonResponse

@@ -2,6 +2,7 @@ export function watchSavedVoucherAmounts(showWarning) {
     const endpoint = document.body.dataset.savedAmountsUrl;
     const amounts = [...document.querySelectorAll('[data-saved-amount]')];
     const bell = document.querySelector('#amount-notification');
+    const navCategoryCount = document.querySelector('[data-nav-category-count]');
     if (!endpoint || (!bell && amounts.length === 0)) return;
 
     const url = new URL(endpoint, window.location.href);
@@ -47,6 +48,7 @@ export function watchSavedVoucherAmounts(showWarning) {
             if (bell && Number.isInteger(result.manual_count)) {
                 const count = result.manual_count;
                 const categoryCount = Number.isInteger(result.category_manual_count) ? result.category_manual_count : 0;
+                if (navCategoryCount) navCategoryCount.textContent = String(categoryCount);
                 const total = count + categoryCount;
                 const amountLabel = count === 0 ? 'No vouchers need an amount'
                     : `${count} ${count === 1 ? 'voucher needs' : 'vouchers need'} an amount`;

@@ -47,7 +47,7 @@ class StaffAccessTest extends TestCase
         $voucher = $this->staffAndVoucher();
         $this->get(route('vouchers.index', ['q' => 'PLDT', 'year' => 2026, 'type' => 'CHECK', 'month' => 4]))
             ->assertOk()->assertSee('PLDT INC.')->assertSee('PHP 5,250.00')
-            ->assertDontSee('name="amount_status"', false)->assertDontSee('More filters')
+            ->assertDontSee('name="amount_status"', false)->assertDontSee('More filters')->assertDontSee('Needs category')
             ->assertDontSee('Upload vouchers')->assertDontSee('Delete selected')
             ->assertDontSee('Delete by folder')->assertDontSee('New year')->assertDontSee('data-select-pdf', false);
         $this->get(route('vouchers.show', $voucher))->assertOk()->assertSee('Open PDF')->assertDontSee('Edit filename')
