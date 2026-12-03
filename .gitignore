@@ -10,6 +10,9 @@
 /.idea
 /.nova
 /.phpunit.cache
+/.playwright-mcp/
+/.taste-skill/*
+!/.taste-skill/direction.json
 /.project-backups
 /.vscode
 /.zed
