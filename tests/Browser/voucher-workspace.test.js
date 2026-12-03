@@ -264,6 +264,41 @@ test('staff can toggle the navigation and use the Payees picker', async ({ page,
     await expect(page.locator('.voucher-record')).toContainText(payeeName);
 });
 
+test('reopening Payees before the previous close event still loads the search field', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Desktop keyboard interaction.');
+    await signIn(page);
+    await railTab(page).press('Enter');
+    const payees = page.getByRole('link', { name: 'Payees', exact: true });
+    await payees.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Payees' });
+    const search = dialog.getByRole('searchbox', { name: 'Search payees' });
+    await expect(search).toBeVisible();
+
+    // Deliver the reopened directory only after the native close event has fired.
+    let releaseResponse;
+    const gate = new Promise(resolve => { releaseResponse = resolve; });
+    await page.route('**/vouchers/payees', async route => {
+        await gate;
+        await route.continue();
+    });
+    try {
+        await dialog.evaluate(async element => {
+            const closed = new Promise(resolve => element.addEventListener('close', resolve, { once: true }));
+            element.close();
+            document.querySelector('[data-payee-picker-trigger]').click();
+            await closed;
+        });
+    } finally {
+        releaseResponse();
+    }
+    await expect(search).toBeVisible();
+    await search.fill('Supplier 7');
+    await search.press('Enter');
+    await expect(dialog.getByRole('list', { name: 'Payees and voucher counts' }).getByRole('link')).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Close payees' }).press('Enter');
+    await expect(payees).toBeFocused();
+});
+
 async function openPdf(link, page, touch = false) {
     const href = await link.getAttribute('href');
     const context = page.context();
