@@ -3,12 +3,22 @@ import { readFile } from 'node:fs/promises';
 
 test.skip(Boolean(process.env.BASE_URL), 'This suite uses the disposable workspace fixture.');
 
+const sessionCookiesByRole = new Map();
+
 async function signIn(page, admin = false) {
+    const role = admin ? 'admin' : 'staff';
+    if (sessionCookiesByRole.has(role)) {
+        await page.context().addCookies(sessionCookiesByRole.get(role));
+        await page.goto('/vouchers');
+        await expect(page.getByRole('heading', { name: 'Voucher library' })).toBeVisible();
+        return;
+    }
     await page.goto('/login');
     await page.getByLabel('Username').fill(admin ? 'browser-tester' : 'browser-employee');
     await page.getByLabel('Password').fill(admin ? 'TemporaryBrowser123!' : 'BrowserEmployee123!');
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('heading', { name: 'Voucher library' })).toBeVisible();
+    sessionCookiesByRole.set(role, await page.context().cookies());
 }
 
 const yearTrigger = page => page.getByRole('button', { name: 'Years', exact: true });
