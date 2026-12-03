@@ -68,6 +68,8 @@ export function initializePayeePicker() {
     });
 
     dialog.addEventListener('close', () => {
+        // A queued close event can arrive after the next opening.
+        if (dialog.open) return;
         pending?.abort();
         trigger.focus({ preventScroll: true });
     });
