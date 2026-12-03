@@ -9,6 +9,11 @@ use Illuminate\View\View;
 
 class YearController extends Controller
 {
+    public function index(): View
+    {
+        return view('years.index', ['years' => VoucherYear::orderByDesc('year')->pluck('year')]);
+    }
+
     public function create(): View
     {
         return view('years.create');

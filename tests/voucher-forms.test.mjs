@@ -5,6 +5,16 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync(new URL('../resources/js/app.js', import.meta.url), 'utf8').replace(/^import[^\n]*\n/gm, '');
 
+function runFormPage(browser) {
+    vm.runInNewContext(source, {
+        initializeWorkspaceNavigation() {},
+        initializePayeePicker() {},
+        watchVoucherAmounts() {},
+        watchSavedVoucherAmounts() {},
+        ...browser,
+    });
+}
+
 class Element extends EventTarget {
     constructor(properties = {}) {
         super();
@@ -24,10 +34,9 @@ class Element extends EventTarget {
 function confirmationSetup(accepted, dataset = { confirm: 'Delete this record?' }) {
     const form = new Element({ dataset });
     const messages = [];
-    vm.runInNewContext(source, {
+    runFormPage({
         document: { querySelectorAll: selector => selector === 'form[data-confirm]' ? [form] : [], querySelector: () => null },
         window: { confirm: message => { messages.push(message); return accepted; } },
-        watchSavedVoucherAmounts() {},
     });
     return { form, messages };
 }
@@ -78,10 +87,10 @@ function filenameSetup(response) {
     const form = new Element({ action: '/vouchers/1/filename',
         querySelector: selector => selector === '[name="filename"]' ? field : selector === '[data-filename-status]' ? status : button });
     const calls = [];
-    vm.runInNewContext(source, {
+    runFormPage({
         document: { querySelectorAll: selector => labels[selector] ?? [],
             querySelector: selector => selector === '#voucher-filename-form' ? form : selector === '[data-voucher-delete]' ? deleteForm : null },
-        window: new EventTarget(), watchSavedVoucherAmounts() {},
+        window: new EventTarget(),
         FormData: class { constructor(value) { this.form = value; } },
         fetch: async (url, options) => { calls.push({ url, options }); return response; },
     });
@@ -137,9 +146,9 @@ function reviewSetup(count = 11) {
     selectors['#voucher-finalize-form'] = form;
     const review = new Element({ dataset: { pageSize: '10', batchId: 'batch' }, querySelectorAll: () => rows, querySelector: selector => selectors[selector] });
     const window = new EventTarget();
-    vm.runInNewContext(source, {
+    runFormPage({
         document: { querySelectorAll: () => [], querySelector: selector => selector === '#voucher-review' ? review : null, createElement: () => new Element() },
-        window, watchVoucherAmounts() {}, watchSavedVoucherAmounts() {},
+        window,
     });
     return { form, rows, window, save };
 }
@@ -206,7 +215,7 @@ test('cached Back unlocks a completed upload and permits another upload', async 
             this.dispatchEvent(new Event('load'));
         }
     }
-    vm.runInNewContext(source, { document: { querySelectorAll: () => [], querySelector: selector => selector === '#voucher-upload-form' ? form : null }, window, watchSavedVoucherAmounts() {}, XMLHttpRequest: Request, FormData, setTimeout, clearTimeout });
+    runFormPage({ document: { querySelectorAll: () => [], querySelector: selector => selector === '#voucher-upload-form' ? form : null }, window, XMLHttpRequest: Request, FormData, setTimeout, clearTimeout });
     files.dispatchEvent(new Event('change'));
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await navigation;
@@ -266,7 +275,7 @@ test('retrying a 103 PDF upload resends only the missing five-file part', async 
             this.dispatchEvent(new Event('load'));
         }
     }
-    vm.runInNewContext(source, { document: { querySelectorAll: () => [], querySelector: selector => selector === '#voucher-upload-form' ? form : null }, window, watchSavedVoucherAmounts() {}, XMLHttpRequest: Request, FormData, setTimeout, clearTimeout });
+    runFormPage({ document: { querySelectorAll: () => [], querySelector: selector => selector === '#voucher-upload-form' ? form : null }, window, XMLHttpRequest: Request, FormData, setTimeout, clearTimeout });
     files.dispatchEvent(new Event('change'));
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await new Promise(setImmediate);

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Models\Voucher;
+use App\Models\VoucherYear;
 use App\Observers\UserActivityObserver;
 use App\Observers\VoucherActivityObserver;
 use App\RecordAuthenticationActivity;
@@ -39,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
             $view->with([
                 'notificationAmountCount' => $canManage ? ($view->getData()['missingAmountCount'] ?? Voucher::needsAmount()->count()) : 0,
                 'notificationCategoryCount' => $canManage ? ($view->getData()['missingCategoryCount'] ?? Voucher::needsUtilityCategory()->count()) : 0,
+                'workspaceYears' => $user && ! $user->must_change_password
+                    ? ($view->getData()['years'] ?? VoucherYear::orderByDesc('year')->pluck('year'))
+                    : collect(),
             ]);
         });
     }

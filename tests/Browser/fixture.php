@@ -97,6 +97,23 @@ if (($argv[1] ?? '') === 'prepare') {
         $vouchers[$role] = ['id' => $voucher->id, 'path' => $path, 'hash' => hash('sha256', $bytes)];
     }
     echo json_encode($vouchers, JSON_THROW_ON_ERROR).PHP_EOL;
+} elseif (($argv[1] ?? '') === 'seed-workspace') {
+    $admin = User::where('username', 'browser-tester')->firstOrFail();
+    $admin->update(['must_change_password' => false]);
+    User::where('username', 'browser-employee')->update(['is_admin' => false]);
+    VoucherYear::firstOrCreate(['year' => 2025]);
+    $pdf = file_get_contents($project.'/tests/Fixtures/amount-5250-scan.pdf');
+    for ($row = 1; $row <= 12; $row++) {
+        $year = $row === 12 ? 2026 : 2025;
+        $path = 'vouchers/'.$year.'/CHECK/03/workspace-'.$row.'.pdf';
+        Storage::disk('local')->put($path, $pdf);
+        Voucher::create([
+            'checkada_no' => (string) (27100 + $row), 'dv_number' => (string) (75000000 + $row),
+            'payee' => 'Harbor Records and Equipment Supplier '.$row,
+            'amount' => $row * 1287.32, 'year' => $year, 'type' => 'CHECK', 'month' => 3,
+            'file_path' => $path, 'uploaded_by' => $admin->id,
+        ]);
+    }
 } elseif (($argv[1] ?? '') === 'inspect-parallel') {
     $disk = Storage::disk('local');
     echo json_encode([

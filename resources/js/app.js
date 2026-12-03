@@ -1,5 +1,94 @@
 import { watchVoucherAmounts } from './voucher-amounts';
 import { watchSavedVoucherAmounts } from './saved-voucher-amounts';
+import { initializeWorkspaceNavigation } from './workspace-navigation';
+import { initializePayeePicker } from './payee-picker';
+
+initializeWorkspaceNavigation();
+initializePayeePicker();
+
+const harborChart = document.querySelector('[data-harbor-chart]');
+if (harborChart) {
+    const current = harborChart.dataset.harborChart;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const rememberSection = () => {
+        try {
+            const previous = sessionStorage.getItem('voucher-harbor-section');
+            sessionStorage.setItem('voucher-harbor-section', current);
+            return previous;
+        } catch {
+            return null;
+        }
+    };
+    const transitionMarker = async () => {
+        const previous = rememberSection();
+        if (motion.matches || !['vouchers', 'years'].includes(previous) || previous === current) return;
+        try {
+            const context = harborChart.querySelector('canvas').getContext('webgl2', { alpha: true, antialias: true });
+            if (!context) return;
+            const { animateHarborMarker } = await import('./harbor-chart');
+            if (!motion.matches && !document.hidden) animateHarborMarker(harborChart, previous, current, context);
+        } catch {
+            // The static chart already shows the current section.
+        }
+    };
+    const cargoHarbor = harborChart.querySelector('[data-cargo-harbor]');
+    if (cargoHarbor) {
+        const heading = harborChart.closest('.voucher-library-heading');
+        const upload = heading.querySelector('.workspace-upload');
+        const fitCargoHarbor = () => {
+            const slot = harborChart.getBoundingClientRect();
+            const uploadBounds = upload?.getBoundingClientRect();
+            const sharesRow = uploadBounds && uploadBounds.top < slot.bottom && uploadBounds.bottom > slot.top;
+            const rightEdge = sharesRow ? uploadBounds.left - 12 : heading.getBoundingClientRect().right;
+            const width = Math.max(slot.width, Math.floor(rightEdge - slot.left));
+            cargoHarbor.style.setProperty('--cargo-harbor-width', `${width}px`);
+        };
+        fitCargoHarbor();
+        cargoHarbor.dataset.cargoReady = '';
+        const sizeObserver = new ResizeObserver(fitCargoHarbor);
+        sizeObserver.observe(heading);
+        sizeObserver.observe(harborChart.previousElementSibling);
+        if (upload) sizeObserver.observe(upload);
+
+        rememberSection();
+        async function playCargoHarbor() {
+            if (motion.matches || document.hidden) return;
+            try {
+                const context = cargoHarbor.querySelector('canvas').getContext('webgl2', { alpha: true, antialias: true });
+                if (!context) return;
+                await cargoHarbor.querySelector('img').decode();
+                const { animateCargoHarbor } = await import('./cargo-harbor');
+                if (!motion.matches && !document.hidden) animateCargoHarbor(cargoHarbor, context, motion);
+            } catch {
+                // The illustrated harbor remains visible if animation is unavailable.
+            }
+        }
+        playCargoHarbor();
+    } else {
+        transitionMarker();
+    }
+
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        if (cargoHarbor) rememberSection();
+        else transitionMarker();
+    });
+}
+
+const libraryReturn = document.querySelector('[data-return-to-library]');
+if (libraryReturn && document.referrer) {
+    const list = new URL(libraryReturn.href);
+    const previousPage = new URL(document.referrer);
+    if (previousPage.origin === list.origin && previousPage.pathname === list.pathname) {
+        libraryReturn.href = previousPage.href;
+        libraryReturn.addEventListener('click', event => {
+            if (history.length > 1 && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                event.preventDefault();
+                history.back();
+            }
+        });
+    }
+}
 
 // SECURITY-FIX: 2026-11-12 Keep confirmation code outside HTML so CSP can block inline scripts.
 document.querySelectorAll('form[data-confirm]').forEach(form => {
@@ -45,7 +134,9 @@ if (voucherPreview) {
     const previewAmount = voucherPreview.querySelector('[data-preview-amount]');
     const previewHeading = voucherPreview.querySelector('#voucher-preview-heading');
     const rows = [...document.querySelectorAll('[data-voucher-preview]')];
-    let selectedRow = rows[0];
+    const results = voucherPreview.closest('.library-results');
+    let selectedRow;
+    let scrollBeforeOpening;
     const updatePreviewAmount = () => {
         previewAmount.textContent = selectedRow.querySelector('[data-saved-amount]').textContent.trim();
     };
@@ -58,42 +149,67 @@ if (voucherPreview) {
         updatePreviewAmount();
     };
 
-    voucherPreview.querySelector('[data-close-preview]').addEventListener('click', () => {
-        voucherPreview.classList.remove('voucher-preview-open');
-        selectedRow.querySelector('[data-select-preview]').focus();
+    function closePreview() {
+        if (!selectedRow) return;
+        const button = selectedRow.querySelector('[data-select-preview]');
+        selectedRow.removeAttribute('data-preview-selected');
+        button.setAttribute('aria-pressed', 'false');
+        selectedRow = null;
+        amountObserver.disconnect();
+        voucherPreview.hidden = true;
+        results.classList.remove('library-has-preview');
+        history.replaceState({ ...history.state, voucherPanel: null }, '');
+        button.focus({ preventScroll: true });
+        window.scrollTo({ top: scrollBeforeOpening, behavior: 'instant' });
+    }
+
+    function selectVoucher(row, focus = true) {
+        if (selectedRow !== row) {
+            selectedRow?.removeAttribute('data-preview-selected');
+            selectedRow?.querySelector('[data-select-preview]').setAttribute('aria-pressed', 'false');
+            if (!selectedRow) scrollBeforeOpening = focus ? window.scrollY : history.state?.voucherPanel?.scroll ?? window.scrollY;
+            selectedRow = row;
+        }
+        row.setAttribute('data-preview-selected', '');
+        row.querySelector('[data-select-preview]').setAttribute('aria-pressed', 'true');
+
+        const voucherLink = row.querySelector('.record-link');
+        voucherPreview.querySelector('[data-preview-title]').textContent = row.querySelector('[data-library-payee]').textContent.trim();
+        voucherPreview.querySelector('[data-preview-dv]').textContent = voucherLink.textContent.trim();
+        voucherPreview.querySelector('[data-preview-check]').textContent = row.querySelector('.voucher-check').textContent.trim();
+        voucherPreview.querySelector('[data-preview-type]').textContent = row.dataset.previewFolder;
+        voucherPreview.querySelector('[data-preview-period-value]').textContent = row.dataset.previewPeriod;
+        voucherPreview.querySelector('[data-preview-open]').href = voucherLink.href;
+        watchPreviewAmount();
+        voucherPreview.hidden = false;
+        results.classList.add('library-has-preview');
+
+        if (focus) {
+            history.replaceState({ ...history.state, voucherPanel: { voucher: voucherLink.href, scroll: scrollBeforeOpening } }, '');
+            previewHeading.focus({ preventScroll: true });
+        }
+    }
+
+    voucherPreview.querySelector('[data-close-preview]').addEventListener('click', closePreview);
+    voucherPreview.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closePreview();
+        }
     });
 
     for (const row of rows) {
         const button = row.querySelector('[data-select-preview]');
         button.hidden = false;
-        button.addEventListener('click', () => {
-            selectedRow.removeAttribute('data-preview-selected');
-            selectedRow.querySelector('[data-select-preview]').setAttribute('aria-pressed', 'false');
-            selectedRow = row;
-            row.setAttribute('data-preview-selected', '');
-            button.setAttribute('aria-pressed', 'true');
-
-            const voucherLink = row.querySelector('.record-link');
-            voucherPreview.querySelector('[data-preview-title]').textContent = row.querySelector('[data-library-payee]').textContent.trim();
-            voucherPreview.querySelector('[data-preview-dv]').textContent = voucherLink.textContent.trim();
-            voucherPreview.querySelector('[data-preview-check]').textContent = row.querySelector('.voucher-check').textContent.trim();
-            voucherPreview.querySelector('[data-preview-type]').textContent = row.dataset.previewFolder;
-            voucherPreview.querySelector('[data-preview-period-value]').textContent = row.dataset.previewPeriod;
-            voucherPreview.querySelector('[data-preview-open]').href = voucherLink.href;
-            watchPreviewAmount();
-
-            if (window.matchMedia('(max-width: 760px)').matches) {
-                voucherPreview.classList.add('voucher-preview-open');
-                previewHeading.focus();
-            }
-        });
+        button.addEventListener('click', () => selectVoucher(row));
         row.addEventListener('click', event => {
             if (!event.target.closest('a, button, input, label, form') && window.getSelection()?.isCollapsed) {
                 button.click();
             }
         });
     }
-    watchPreviewAmount();
+    const restoredRow = rows.find(row => row.querySelector('.record-link').href === history.state?.voucherPanel?.voucher);
+    if (restoredRow) selectVoucher(restoredRow, false);
 }
 
 const form = document.querySelector('#voucher-upload-form');
