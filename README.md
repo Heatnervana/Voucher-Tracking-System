@@ -1,12 +1,12 @@
 # PPA Voucher Tracker
 
-An office voucher library built with Laravel 12, Blade, Vite and SQLite. Staff search and view the shared PDFs. Administrators manage uploads, folders, voucher details, accounts, the recycle bin and activity history. Local OCR suggests amounts; uncertain amounts remain available for manual completion inside the voucher view.
+PPA Voucher Tracker is a shared office PDF library built with Laravel 12, Blade, Vite and SQLite. Staff can search by DV number, Check/ADA number or payee, browse years and open PDFs. Administrators also manage uploads, accounts, corrections and the recycle bin. Local OCR reads amounts and helps identify water and electricity vouchers. Administrators can resolve uncertain results from the review reminders.
 
-The current deployment is private office hosting on a Windows PC, with optional private Tailscale HTTPS access. It is not a public internet deployment. Existing administrator access is not limited to one device by this application patch.
+The office runs the application on a Windows PC. Staff can sign in through office HTTPS or private Tailscale HTTPS. Both addresses use the same application and voucher records.
 
 ## Fresh development installation
 
-Use the installed package versions and committed lockfiles. The package PHP requirement is `^8.2`; verify a maintained compatible runtime and its extensions. The 2026-11-16 cleanup verified Laravel 12.72.0 with PHP 8.2.12 and Node 24 tooling. The earlier 2026-11-12 audit observed PHP 8.5.11 on the CLI. See [runtime differences and setup](docs/SETUP_AND_DEPLOYMENT.md) before operating the existing Windows server.
+Start in a fresh clone with Composer, a compatible PHP CLI and Node.js 24 with npm. Composer models PHP 8.2.12 and the application requires PHP `^8.2`. Install from the committed lockfiles. When working on the office host, verify the web server and queue worker runtimes separately. [Setup and runtime details](docs/SETUP_AND_DEPLOYMENT.md)
 
 ```powershell
 composer run setup
@@ -44,11 +44,13 @@ Existing office task/startup/backup scripts are operating tools, not fresh-insta
 - [Security audit and remaining decisions](docs/SECURITY_AUDIT.md)
 - [Security policy and incident handling](SECURITY.md)
 - [Architecture and trust boundaries](docs/ARCHITECTURE.md)
-- [Current release readiness and remaining acceptance](docs/RELEASE_READINESS.md)
+- [Office readiness checks and device-test history](docs/RELEASE_READINESS.md)
 - [Dependency inventory and advisory checks](docs/DEPENDENCIES.md)
 - [Setup, private deployment, backups and recovery](docs/SETUP_AND_DEPLOYMENT.md)
 - [Developer handoff, business rules and test selection](docs/DEVELOPER_GUIDE.md)
+- [Project specification and SDD workflow](docs/SDD_SPECIFICATION.md)
+- [TDD guide, worked examples and requirement-to-test map](docs/TDD_GUIDE.md)
 - [Office configuration and machine portability catalog](docs/OFFICE_CONFIGURATION.md)
 - [Change history](CHANGELOG.md)
 
-Do not commit `.env`, credentials, private certificate keys, database files, vouchers, backups or runtime logs. Report suspected vulnerabilities privately as described in the security policy.
+Keep credentials, certificate keys, databases, voucher PDFs, backups, runtime logs and screenshots of office records out of Git. Use synthetic test data in examples and pull requests. [Security reporting](SECURITY.md)
