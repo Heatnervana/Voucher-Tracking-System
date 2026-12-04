@@ -1,5 +1,7 @@
 # Developer guide
 
+**Ready for daily office use as of 4 December 2026.** See the [office release handoff](RELEASE_READINESS.md#office-release-handoff) for verification results and the pending activity-log policy approval and OpenSSL update.
+
 Source review: 2026-11-12; runtime and development instructions updated 2026-11-16. Start here when taking over development. Use [architecture](ARCHITECTURE.md) for trust boundaries, [setup and recovery](SETUP_AND_DEPLOYMENT.md) for operating procedures, and [office configuration](OFFICE_CONFIGURATION.md) for machine assumptions. The [security audit](SECURITY_AUDIT.md) records release evidence and remaining decisions.
 
 ## Stack and source map
