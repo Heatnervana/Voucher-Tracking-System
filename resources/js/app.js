@@ -6,6 +6,21 @@ import { initializePayeePicker } from './payee-picker';
 initializeWorkspaceNavigation();
 initializePayeePicker();
 
+const pdfTemplate = document.querySelector('template[data-desktop-pdf]');
+if (pdfTemplate?.content) {
+    const desktop = window.matchMedia('(min-width: 721px) and (hover: hover) and (pointer: fine)');
+    const preview = pdfTemplate.content.firstElementChild;
+    const updatePreview = () => {
+        if (desktop.matches) {
+            pdfTemplate.after(preview);
+        } else {
+            preview.remove();
+        }
+    };
+    updatePreview();
+    desktop.addEventListener('change', updatePreview);
+}
+
 const harborChart = document.querySelector('[data-harbor-chart]');
 if (harborChart) {
     const current = harborChart.dataset.harborChart;

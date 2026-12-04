@@ -5,7 +5,11 @@
 @can('manage-vouchers')
 <div class="saved-voucher-delete"><form method="POST" action="{{ route('vouchers.destroy', $voucher) }}" data-voucher-delete data-dv-number="{{ $voucher->dv_number }}" data-confirm="Move this saved PDF and voucher to the recycle bin?">@csrf @method('DELETE')<button class="button danger" type="submit">Delete saved voucher and PDF</button></form></div>
 @endcan
-<section class="detail-grid"><article class="panel pdf-panel"><iframe title="Voucher PDF" src="{{ route('vouchers.pdf', $voucher) }}"></iframe></article><aside class="panel metadata"><p class="eyebrow">VOUCHER DETAILS</p><div><small>Amount</small><strong class="large-amount" data-saved-amount data-saved-voucher-id="{{ $voucher->id }}">@if ($voucher->amount === null){{ $voucher->amount_status === 'pending' ? 'Reading amount…' : 'Amount needed' }}
+<section class="detail-grid">
+<template data-desktop-pdf>
+    <article class="panel pdf-panel"><iframe title="Voucher PDF" src="{{ route('vouchers.pdf', $voucher) }}"></iframe></article>
+</template>
+<aside class="panel metadata"><p class="eyebrow">VOUCHER DETAILS</p><div><small>Amount</small><strong class="large-amount" data-saved-amount data-saved-voucher-id="{{ $voucher->id }}">@if ($voucher->amount === null){{ $voucher->amount_status === 'pending' ? 'Reading amount…' : 'Amount needed' }}
 @else ₱ {{ number_format((float) $voucher->amount, 2) }}@endif</strong></div><div><small>Uploaded by</small><strong>{{ $voucher->uploader->name }}</strong></div><div><small>Saved filename</small><strong class="break-word" data-saved-filename>{{ basename($voucher->file_path) }}</strong></div>
 @php
     $categoryLabel = in_array($voucher->utility_category, ['electricity', 'water'], true)

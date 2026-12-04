@@ -456,9 +456,19 @@ test('phone navigation and voucher PDF work by touch with reduced motion', async
     const panel = page.getByRole('complementary', { name: 'Selected voucher' });
     await expect(panel).toContainText('75000001');
     await panel.getByRole('button', { name: 'Close voucher details' }).tap();
+    const pdfRequests = [];
+    page.context().on('request', request => {
+        if (request.method() === 'GET' && /\/vouchers\/\d+\/pdf$/.test(new URL(request.url()).pathname)) {
+            pdfRequests.push(request);
+        }
+    });
     await page.getByRole('link', { name: 'Open PDF for DV 75000001' }).tap();
     await expect(page.getByRole('heading', { name: 'DV 75000001' })).toBeVisible();
+    await expect(page.locator('iframe[title="Voucher PDF"]')).toHaveCount(0);
+    expect(pdfRequests).toHaveLength(0);
     await openPdf(page.getByRole('link', { name: /Open PDF/ }), page, true);
+    expect(pdfRequests.length).toBeGreaterThan(0);
+    expect(pdfRequests.filter(request => !request.headers().range).length).toBeLessThanOrEqual(1);
     await page.getByRole('link', { name: /Voucher library/ }).tap();
     await expect(page.getByRole('combobox', { name: 'Year', exact: true })).toHaveValue('2025');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth));
