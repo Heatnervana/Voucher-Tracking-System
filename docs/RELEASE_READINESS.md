@@ -1,4 +1,17 @@
-# Office readiness candidate — 2026-11-12
+# Office release handoff
+
+**Ready for daily office use as of 4 December 2026.** The office server is running application release `50eedf7`, including the dependency updates and the mobile PDF fix. [Deployed revision](https://github.com/Heatnervana/Voucher-Tracking-System/commit/50eedf73188c9b35e3109f5f11982a332b522e78)
+
+Apache and the scheduled OCR worker started automatically after a Windows reboot. After deployment, all three HTTPS sign-in pages loaded from the server, and the live worker read the expected PHP 5,250.00 from a synthetic scan. In mobile browser emulation, the PDF loaded when staff tapped **Open PDF**, and page 2 rendered. All six GitHub checks passed on the deployed revision. [Test results](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316295) and [secret scan](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316244).
+
+## Pending items
+
+| Item | Next action |
+|---|---|
+| Activity-log policy | Preserve existing logs while the records office approves the retention period, the responsible owner, who may review exports, and where a protected off-host copy may be stored. |
+| Windows runtime OpenSSL update | The installed Apache and PHP bundles include OpenSSL 3.5.9. When compatible Windows bundles with 3.5.10 or a later fixed version become available, verify them in staging, test HTTPS and OCR, then schedule the office update. |
+
+## Historical readiness candidate for 12 November 2026
 
 This record covers the local readiness work and its limits. It is a release-candidate record, not approval for a native-runtime cutover or public deployment. Keep the existing office/Tailscale topology and administrator/staff permissions.
 
