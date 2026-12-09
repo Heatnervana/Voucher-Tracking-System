@@ -108,3 +108,6 @@ jobs:
 
       - name: Test office runtime configuration
         run: ./tests/office-runtime.test.ps1
+
+      - name: Test office maintenance app
+        run: ./tests/office-maintenance.test.ps1
