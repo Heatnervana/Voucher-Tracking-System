@@ -93,7 +93,7 @@ class VoucherUtilityCategory
         }
 
         $electricity = preg_match('/\b(?:electrical services? consumption|electric(?:ity|al)? (?:services? )?(?:bills?|consumption|charges)|power consumption charges)\b/', $text);
-        $water = preg_match('/\bwater (?:services? )?(?:consumption|bills?|charges)\b/', $text);
+        $water = preg_match('/\b(?:water (?:services? )?(?:consumption|bills?|charges)|payment (?:for|of) water services? for)\b/', $text);
         $both = preg_match('/\b(?:water (?:and|or) (?:electricity|electrical|electric|power)|(?:electricity|electrical|electric|power) (?:and|or) water)\b/', $text);
         if ($both || ($electricity && $water) || (! $electricity && ! $water && preg_match('/\butility (?:bills?|consumption|charges)\b/', $text))) {
             return 'review';
