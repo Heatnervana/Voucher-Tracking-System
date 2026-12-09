@@ -23,7 +23,9 @@ class UtilityVoucherCategoryTest extends TestCase
 
     #[TestWith(['electrical', 'electricity'])]
     #[TestWith(['water', 'water'])]
-    public function test_first_page_text_produces_an_amount_and_category(string $utility, string $category): void
+    #[TestWith(['water', 'water', 'for', 'for the office'])]
+    #[TestWith(['water', 'unmatched', 'for', 'equipment'])]
+    public function test_first_page_text_produces_an_amount_and_category(string $utility, string $category, string $preposition = 'of', string $detail = 'consumption'): void
     {
         Storage::fake('local');
         Storage::disk('local')->put('sample.pdf', '%PDF-1.4 synthetic sample');
@@ -36,10 +38,10 @@ class UtilityVoucherCategoryTest extends TestCase
         <word xMin="326" yMin="102" xMax="357" yMax="110">5250.00</word>
         <word xMin="38" yMin="90" xMax="78" yMax="98">Description:</word>
         <word xMin="82" yMin="90" xMax="115" yMax="98">Payment</word>
-        <word xMin="117" yMin="90" xMax="130" yMax="98">of</word>
+        <word xMin="117" yMin="90" xMax="130" yMax="98">{$preposition}</word>
         <word xMin="132" yMin="90" xMax="167" yMax="98">{$utility}</word>
         <word xMin="170" yMin="90" xMax="199" yMax="98">services</word>
-        <word xMin="82" yMin="100" xMax="139" yMax="108">consumption</word>
+        <word xMin="82" yMin="100" xMax="139" yMax="108">{$detail}</word>
         </page></doc>
         XML;
         Process::fake(['*' => Process::result(output: $xml)]);
