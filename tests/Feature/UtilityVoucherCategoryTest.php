@@ -23,6 +23,7 @@ class UtilityVoucherCategoryTest extends TestCase
 
     #[TestWith(['electrical', 'electricity'])]
     #[TestWith(['water', 'water'])]
+    #[TestWith(['water', 'water', 'for', ''])]
     #[TestWith(['water', 'water', 'for', 'for the office'])]
     #[TestWith(['water', 'unmatched', 'for', 'equipment'])]
     public function test_first_page_text_produces_an_amount_and_category(string $utility, string $category, string $preposition = 'of', string $detail = 'consumption'): void
