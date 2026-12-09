@@ -16,6 +16,7 @@
 /.project-backups
 /.vscode
 /.zed
+office-settings.json
 /auth.json
 /node_modules
 /public/build

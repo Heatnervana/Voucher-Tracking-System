@@ -1,0 +1,8 @@
+{
+  "runtimeFolder": "VoucherTrackerRuntime-20300101",
+  "verifierFolder": "VoucherBootCheck-20300101",
+  "officeHostname": "tracker.office.example",
+  "discoveryHostname": "tracker.local",
+  "wifiProfile": "Example office Wi-Fi",
+  "officeNetwork": "192.0.2.0/24"
+}

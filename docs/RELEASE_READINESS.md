@@ -4,6 +4,8 @@
 
 Apache and the scheduled OCR worker started automatically after a Windows reboot. After deployment, all three HTTPS sign-in pages loaded from the server, and the live worker read the expected PHP 5,250.00 from a synthetic scan. In mobile browser emulation, the PDF loaded when staff tapped **Open PDF**, and page 2 rendered. All six GitHub checks passed on the deployed revision. [Test results](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316295) and [secret scan](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316244).
 
+The Windows maintenance app checks OpenSSL on launch and provides server checks, Wi-Fi repair and a confirmed update workflow. See [operator instructions and developer handoff](DEVELOPER_GUIDE.md#windows-maintenance-app).
+
 ## Pending items
 
 | Item | Next action |

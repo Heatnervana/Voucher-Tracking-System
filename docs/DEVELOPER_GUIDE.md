@@ -4,6 +4,24 @@
 
 Source review: 2026-11-12; runtime and development instructions updated 2026-11-16. Start here when taking over development. Use [architecture](ARCHITECTURE.md) for trust boundaries, [setup and recovery](SETUP_AND_DEPLOYMENT.md) for operating procedures, and [office configuration](OFFICE_CONFIGURATION.md) for machine assumptions. The [security audit](SECURITY_AUDIT.md) records release evidence and remaining decisions.
 
+## Windows maintenance app
+
+On the office server, open **Voucher Tracker Maintenance** from the desktop as the ordinary server operator. Each launch checks the scheduled tasks, both office sign-in URLs and the Apache and PHP Windows packages. **Check for updates** repeats the publisher check. If the check fails, the window offers a retry. **Install verified update** becomes available when both builds qualify and at least one package has changed.
+
+| Situation | Operator action |
+|---|---|
+| Staff report an outage | Select **Check server**. If a task is ready but stopped, select **Start stopped tasks** and recheck. A successful server-side sign-in check still needs confirmation on the affected client. |
+| Access broke after replacing the Wi-Fi adapter | Connect the server to the approved private office Wi-Fi, select **Repair office Wi-Fi access**, and confirm. It rebinds the three existing scoped firewall rules and restarts the local name publisher. Retry the usual link from a staff PC. |
+| An OpenSSL update is ready | Pick a maintenance window, let uploads and OCR finish, then select **Install verified update**. Keep the window open. Windows requests elevation for the protected switch. The app checks publisher hashes, stages the pair, validates Apache/PHP, then checks live HTTPS and the expected synthetic OCR amount of 5250.00. |
+| An installation fails or is interrupted | Read the result in the window. A failed post-switch check triggers rollback. If **Recover interrupted update** appears, use it during a maintenance window and verify sign-in and OCR again. Keep the runtime's `maintenance-pending.txt` and `maintenance-<ticket>\previous` for recovery. |
+
+### Maintaining the desktop tool
+
+- The [window and command entry point](../Office%20maintenance.ps1) and [maintenance functions](../Office%20maintenance%20functions.ps1) ship together. The [checkout launcher](../Office%20maintenance.cmd) opens the source copy. Protected operations invoke the installed copy in `%ProgramFiles%\Voucher Tracker Maintenance`. A Git pull updates the checkout only.
+- To provision or refresh the tool, close its window, verify the two scripts against the reviewed Git revision, and use administrator access to copy them together into that Program Files folder. Keep write access limited to administrators. Populate **office-settings.json** there from the [example](../office-settings.example.json) and the private deployment record. Preserve the existing settings on refresh. Point the desktop shortcut to Windows PowerShell 5.1 with arguments `-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "%ProgramFiles%\Voucher Tracker Maintenance\Office maintenance.ps1"`, expanding the Program Files path when creating the shortcut.
+- The settings identify the runtime folder under Program Files, verifier folder under the operator's local application data, two HTTPS hostnames, private Wi-Fi profile and its IPv4 /24 subnet. The app expects the existing scheduled tasks, scoped firewall rules, local discovery publisher, original Apache/PHP archives and the office-specific verifier. The verifier must support `verify.ps1 -Preflight` and write a fresh passing `preflight.json` after checking HTTPS and OCR. A new server needs these prerequisites provisioned separately. See the [office configuration guide](OFFICE_CONFIGURATION.md).
+- Run `powershell.exe -NoProfile -File .\tests\office-maintenance.test.ps1` for the disposable configuration, eligibility, repair and rollback tests. On a configured office server, run `& '.\Office maintenance.ps1' -Mode Status` and `& '.\Office maintenance.ps1' -Mode Check` as the ordinary operator. For **Check**, exit code 10 means a verified candidate is ready, 0 means no eligible update, and 1 means the check failed. The 9 December rehearsal covered the startup window, verified archives, staging, and recovery with fixtures. The first live patched-runtime installation still awaits eligible builds.
+
 ## Stack and source map
 
 The installed framework is Laravel 12.72.0 with PHPUnit 11.5.57. The application uses Blade, Vite, Tailwind CSS, SQLite, private local PDF storage, database sessions/cache, and a database OCR queue. The 2026-11-16 cleanup verified PHP 8.2.12; the earlier 2026-11-12 review observed PHP 8.5.11 on the CLI. Composer declares PHP `^8.2` and models 8.2.12 through `config.platform.php`. Check the web and worker binaries before selecting a runtime. See [dependency inventory](DEPENDENCIES.md) for locked versions and native dependencies.
