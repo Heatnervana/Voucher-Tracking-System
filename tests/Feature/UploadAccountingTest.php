@@ -42,6 +42,26 @@ class UploadAccountingTest extends TestCase
         $this->assertCount(2, session('voucher_upload.files'));
     }
 
+    public function test_amount_poll_can_retry_when_an_upload_holds_the_session_lock(): void
+    {
+        $sessionId = Str::random(40);
+        $lock = Cache::store(config('session.block_store'))->lock('session:'.$sessionId, 120);
+        $this->assertTrue($lock->get());
+        $this->withCredentials()->withCookie(config('session.cookie'), $sessionId);
+
+        try {
+            $this->getJson(route('vouchers.amount-status'))
+                ->assertStatus(503)
+                ->assertHeader('Retry-After', '5')
+                ->assertHeaderContains('Cache-Control', 'no-store')
+                ->assertCookieMissing(config('session.cookie'));
+        } finally {
+            $lock->release();
+        }
+
+        $this->getJson(route('vouchers.amount-status'))->assertOk()->assertJsonPath('manual_count', 0);
+    }
+
     #[TestWith(['vouchers.amount-status'])]
     #[TestWith(['vouchers.index'])]
     public function test_background_and_library_requests_cannot_overwrite_an_upload_session(string $routeName): void
