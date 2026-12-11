@@ -41,7 +41,7 @@ class EmployeeSession {
             this.cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
         }
         const body = await response.text();
-        return { status: response.status, body, location: response.headers.get('location') };
+        return { status: response.status, body, location: response.headers.get('location'), retryAfter: response.headers.get('retry-after') };
     }
 
     async login(username, password) {
@@ -100,21 +100,23 @@ test('two PHP processes serialize conflicting PDF changes without losing bytes',
         }
         const first = new EmployeeSession(origins[0]);
         const second = new EmployeeSession(origins[1]);
-        await Promise.all([first.login('browser-tester', 'TemporaryBrowser123!'), second.login('browser-employee', 'BrowserEmployee123!')]);
+        // Warm the disposable Blade cache before both Windows PHP processes serve concurrent requests.
+        await first.login('browser-tester', 'TemporaryBrowser123!');
+        await second.login('browser-employee', 'BrowserEmployee123!');
 
-        await t.test('103 PDFs remain accounted for while another tab polls the same session', async () => {
-            const started = await first.request('/vouchers/upload/start', { year: '2026', type: 'CHECK', month: '6', expected_files: '103' });
+        const uploadDuringPoll = async (fileCount) => {
+            const started = await first.request('/vouchers/upload/start', { year: '2026', type: 'CHECK', month: '6', expected_files: String(fileCount) });
             assert.equal(started.status, 200);
             const batchId = JSON.parse(started.body).batch_id;
             const otherTab = new EmployeeSession(origins[1]);
             otherTab.cookies = new Map(first.cookies);
             otherTab.csrf = first.csrf;
-            for (let offset = 0; offset < 103; offset += 5) {
+            for (let offset = 0; offset < fileCount; offset += 5) {
                 const data = new FormData();
                 data.append('_token', first.csrf);
                 data.append('batch_id', batchId);
                 data.append('chunk_id', randomUUID());
-                const count = Math.min(5, 103 - offset);
+                const count = Math.min(5, fileCount - offset);
                 data.append('expected_files', String(count));
                 for (let index = offset; index < offset + count; index++) {
                     const name = `${70000 + index}_${9000000000 + index}_Parallel.pdf`;
@@ -126,16 +128,27 @@ test('two PHP processes serialize conflicting PDF changes without losing bytes',
                     otherTab.request('/vouchers/amount-status'),
                 ]);
                 assert.equal(chunk.status, 200, chunk.body);
-                assert.equal(poll.status, 200, poll.body);
+                if (poll.status === 503) {
+                    assert.equal(poll.retryAfter, '5');
+                    const retry = await otherTab.request('/vouchers/amount-status');
+                    assert.equal(retry.status, 200, retry.body);
+                    assert.ok(Array.isArray(JSON.parse(retry.body).vouchers));
+                } else {
+                    assert.equal(poll.status, 200, poll.body);
+                    assert.ok(Array.isArray(JSON.parse(poll.body).vouchers));
+                }
                 assert.equal(JSON.parse(chunk.body).files_total, offset + count);
             }
             const completed = await first.request('/vouchers/upload/complete', { batch_id: batchId });
             assert.equal(completed.status, 200, completed.body);
             const review = await first.request('/vouchers/confirm');
             assert.equal(review.status, 200);
-            assert.ok(review.body.includes('103 selected'));
+            assert.ok(review.body.includes(`${fileCount} selected`));
             assert.ok(review.body.includes('0 rejected'));
-        });
+        };
+        for (const count of [3, 103]) {
+            await t.test(`${count} PDFs remain accounted for while another tab polls the same session`, () => uploadDuringPoll(count));
+        }
 
         for (let iteration = 0; iteration < 5; iteration++) {
             if (iteration !== 0) seeded = JSON.parse(fixture('seed-parallel', iteration));

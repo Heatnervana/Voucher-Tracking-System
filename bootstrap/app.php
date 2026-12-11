@@ -3,10 +3,12 @@
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\AuditSecurityEvents;
 use App\Http\Middleware\EnsurePasswordChanged;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['password.changed' => EnsurePasswordChanged::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->map(fn (LockTimeoutException $exception): Throwable => request()->routeIs('vouchers.amount-status')
+            ? new ServiceUnavailableHttpException(5, 'Your session is busy. Amount updates will be checked again.', $exception)
+            : $exception);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
