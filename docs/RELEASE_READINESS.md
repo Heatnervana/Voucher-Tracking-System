@@ -10,7 +10,6 @@ The office server received the Laravel and Guzzle security patches. The amount-s
 |---|---|
 | Office hostname | The staff PC loaded the sign-in page every time during the latest check. The server itself occasionally fails to resolve `vouchertracker.local`. Keep local discovery as configured. If it recurs, compare a normal HTTPS request with one directed to the server IP using the same hostname and certificate verification. |
 | Windows OpenSSL update | The installed Apache and PHP bundles include OpenSSL 3.5.9. The maintenance app checks for updates when opened. When compatible Windows bundles include 3.5.10 or a later fixed version, verify them in staging, test HTTPS and OCR, and install during a maintenance window. [Maintenance app instructions](DEVELOPER_GUIDE.md#windows-maintenance-app) |
-| Activity-log retention | Preserve the existing logs pending records-office approval. The decision should specify the retention period, who owns the records, who may review exports and where a protected off-host copy may be stored. |
 
 ## Historical readiness candidate for 12 November 2026
 
