@@ -1,17 +1,16 @@
 # Office release handoff
 
-**Ready for daily office use as of 4 December 2026.** The office server is running application release `50eedf7`, including the dependency updates and the mobile PDF fix. [Deployed revision](https://github.com/Heatnervana/Voucher-Tracking-System/commit/50eedf73188c9b35e3109f5f11982a332b522e78)
+**Complete for daily office use on the current server as of 11 December 2026.** Staff verified sign-in, voucher search and access to page 2 of a PDF on a phone and an office PC. Apache and the OCR worker started automatically after a Windows restart. A synthetic voucher scan returned the expected PHP 5,250.00.
 
-Apache and the scheduled OCR worker started automatically after a Windows reboot. After deployment, all three HTTPS sign-in pages loaded from the server, and the live worker read the expected PHP 5,250.00 from a synthetic scan. In mobile browser emulation, the PDF loaded when staff tapped **Open PDF**, and page 2 rendered. All six GitHub checks passed on the deployed revision. [Test results](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316295) and [secret scan](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/47284316244).
+The office server received the Laravel and Guzzle security patches. The amount-status fix lets the browser retry when an upload briefly holds the session lock. Tests with 3 and 103 disposable PDFs preserved the files during polling. The fix is also in the new-PC installer. When moving to the replacement PC, verify staff sign-in through the usual office link before retiring the current server. [Security patch tests](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/48691180800) · [Amount-status tests](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/48723406980) · [Secret scan](https://github.com/Heatnervana/Voucher-Tracking-System/actions/runs/48723406901)
 
-The Windows maintenance app checks OpenSSL on launch and provides server checks, Wi-Fi repair and a confirmed update workflow. See [operator instructions and developer handoff](DEVELOPER_GUIDE.md#windows-maintenance-app).
+## Remaining maintenance
 
-## Pending items
-
-| Item | Next action |
+| Item | Current status and next action |
 |---|---|
-| Activity-log policy | Preserve existing logs while the records office approves the retention period, the responsible owner, who may review exports, and where a protected off-host copy may be stored. |
-| Windows runtime OpenSSL update | The installed Apache and PHP bundles include OpenSSL 3.5.9. When compatible Windows bundles with 3.5.10 or a later fixed version become available, verify them in staging, test HTTPS and OCR, then schedule the office update. |
+| Office hostname | The staff PC loaded the sign-in page every time during the latest check. The server itself occasionally fails to resolve `vouchertracker.local`. Keep local discovery as configured. If it recurs, compare a normal HTTPS request with one directed to the server IP using the same hostname and certificate verification. |
+| Windows OpenSSL update | The installed Apache and PHP bundles include OpenSSL 3.5.9. The maintenance app checks for updates when opened. When compatible Windows bundles include 3.5.10 or a later fixed version, verify them in staging, test HTTPS and OCR, and install during a maintenance window. [Maintenance app instructions](DEVELOPER_GUIDE.md#windows-maintenance-app) |
+| Activity-log retention | Preserve the existing logs pending records-office approval. The decision should specify the retention period, who owns the records, who may review exports and where a protected off-host copy may be stored. |
 
 ## Historical readiness candidate for 12 November 2026
 
