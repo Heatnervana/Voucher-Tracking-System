@@ -35,6 +35,10 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
 
+      - name: Check Composer audit recovery decisions
+        if: matrix.php == '8.5'
+        run: python3 .github/tools/test-composer-audit-repair.py
+
       - name: Audit Composer dependencies
         if: matrix.php == '8.5'
         run: |
@@ -42,6 +46,7 @@ jobs:
             if ! composer --working-dir="$directory" audit --locked --no-interaction; then
               {
                 echo "### Composer audit failed in \`$directory\`"
+                echo "For main, open [Prepare Composer audit fix]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/composer-audit-repair.yml) for the repair result and pull-request link."
                 echo 'Open the audit step for the package name, advisory and affected versions.'
                 echo "Reproduce with \`composer --working-dir=$directory audit --locked\`."
                 echo "For an advisory, run \`composer --working-dir=$directory update vendor/package --minimal-changes\` with the affected package name, then audit and test the lockfile in a pull request."
