@@ -23,7 +23,7 @@ The development command starts the Laravel server, the database `voucher-ocr` wo
 
 ## Tests and security checks
 
-Run tests in a disposable checkout. PHPUnit and browser fixtures isolate their records/storage; do not substitute production credentials or PDFs.
+Run tests in a disposable checkout. To use Pint, run `composer --working-dir=.github/tools/pint install` once with a PHP 8.3 or newer CLI. This installs the formatter at `vendor/bin/pint`. The application still supports PHP 8.2. PHPUnit and browser fixtures isolate their records/storage; do not substitute production credentials or PDFs.
 
 ```powershell
 $env:VOUCHER_OCR_SAMPLE=(Resolve-Path tests/Fixtures/amount-5250-scan.pdf).Path

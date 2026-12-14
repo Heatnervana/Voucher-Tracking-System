@@ -35,12 +35,31 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
 
+      - name: Audit Composer dependencies
+        if: matrix.php == '8.5'
+        run: |
+          for directory in . .github/tools/pint; do
+            if ! composer --working-dir="$directory" audit --locked --no-interaction; then
+              {
+                echo "### Composer audit failed in \`$directory\`"
+                echo 'Open the audit step for the package name, advisory and affected versions.'
+                echo "Reproduce with \`composer --working-dir=$directory audit --locked\`."
+                echo "For an advisory, run \`composer --working-dir=$directory update vendor/package --minimal-changes\` with the affected package name, then audit and test the lockfile in a pull request."
+                echo 'If the registry was unreachable, rerun the failed job once connectivity returns.'
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          done
+
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Audit Composer dependencies
-        if: matrix.php == '8.5'
-        run: composer audit --locked --no-interaction
+      - name: Verify the formatter on its minimum PHP version
+        if: matrix.php == '8.3'
+        run: |
+          composer --working-dir=.github/tools/pint install --prefer-dist --no-interaction --no-progress
+          composer --working-dir=.github/tools/pint check-platform-reqs
+          php vendor/bin/pint --version
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

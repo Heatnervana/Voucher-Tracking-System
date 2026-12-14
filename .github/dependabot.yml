@@ -11,7 +11,9 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "composer"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/tools/pint"
     schedule:
       interval: "weekly"
   - package-ecosystem: "npm"

@@ -1,0 +1,17 @@
+{
+    "name": "voucher-tracker/pint-tools",
+    "description": "Development formatter for Voucher Tracker",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "laravel/pint": "^1.32.2"
+    },
+    "config": {
+        "platform": {
+            "php": "8.3.0"
+        },
+        "vendor-dir": "../../../vendor/tools/pint",
+        "bin-dir": "../../../vendor/bin",
+        "allow-plugins": false
+    }
+}
