@@ -222,7 +222,7 @@ Before changing behavior, inspect the caller, route, Blade page, JavaScript and 
 | Headers, auditing, activity | `SecurityHeadersTest`, `SecurityAuditTest`, `ActivityHistoryTest` |
 | Browser forms and amount polling | `tests/voucher-forms.test.mjs`, `tests/voucher-amounts.test.mjs`; then the relevant browser flow |
 
-For example, from the disposable checkout:
+For PHP formatting, install the separately locked developer tool with `composer --working-dir=.github/tools/pint install` using PHP 8.3 or newer. Run the following commands from the disposable checkout.
 
 ```powershell
 php artisan test --compact tests/Feature/VoucherDuplicateRulesTest.php --no-interaction
