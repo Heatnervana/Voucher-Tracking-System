@@ -1,169 +1,109 @@
 name: Test repair agent
+run-name: "Simulation only • failed Composer audit #117 → proposed fix"
 
-on:
-  workflow_run:
-    workflows: [Tests]
-    branches: [main]
-    types: [completed]
-  workflow_dispatch:
-    inputs:
-      audit:
-        description: Check the selected lockfile and prepare compatible security fixes
-        type: choice
-        default: composer
-        options: [composer, npm]
+on: workflow_dispatch
 
-permissions: {}
+permissions:
+  contents: read
+  actions: read
 
 jobs:
-  detect:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'failure' &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_sha == github.sha &&
-        github.event.workflow_run.path == '.github/workflows/tests.yml' &&
-        contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)))
+  replay:
+    name: Reproduce the failure and verify the proposed fix
+    if: github.ref == 'refs/heads/codex/repair-simulation-117'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      composer: ${{ steps.detect.outputs.composer }}
-      npm: ${{ steps.detect.outputs.npm }}
-      retry: ${{ steps.detect.outputs.retry }}
+    timeout-minutes: 8
     steps:
-      - name: Check out the trusted main revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
-
-      - name: Explain failures and select repairs
-        id: detect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          AUDIT: ${{ inputs.audit }}
-        run: |
-          set -eo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            case "$AUDIT" in
-              composer|npm) echo "$AUDIT=true" >> "$GITHUB_OUTPUT" ;;
-              *) exit 1 ;;
-            esac
-          else
-            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" |
-              python3 .github/tools/test_repair.py diagnose
-          fi
-
-  retry:
-    needs: detect
-    if: >-
-      needs.detect.outputs.retry == 'true' &&
-      github.event.workflow_run.head_sha == github.sha &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.run_attempt == 1 &&
-      contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: write
-    steps:
-      - name: Retry failed setup jobs once
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: |
-          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          if [[ "$(gh api "$run" --jq '.run_attempt,.status')" != $'1\ncompleted' ]]; then
-            echo "A retry has already started." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          gh api --method POST "$run/rerun-failed-jobs"
-          echo "[Check the one-time retry]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
-
-  repair:
-    concurrency:
-      group: prepare-audit-fix
-      cancel-in-progress: false
-    needs: detect
-    if: >-
-      (needs.detect.outputs.composer == 'true' || needs.detect.outputs.npm == 'true') &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.head_sha == github.sha &&
-        github.event.workflow_run.head_repository.full_name == github.repository &&
-        contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)))
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Check out the trusted main revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Set up PHP
-        if: needs.detect.outputs.composer == 'true'
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
         with:
           php-version: '8.5'
           coverage: none
 
-      - name: Resolve and verify affected Composer packages
-        if: needs.detect.outputs.composer == 'true'
-        run: python3 .github/tools/repair-composer-audit.py
-
-      - name: Set up Node.js
-        if: needs.detect.outputs.npm == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Resolve and verify affected npm packages
-        if: needs.detect.outputs.npm == 'true'
-        run: python3 .github/tools/test_repair.py npm
-
-      - name: Publish the verified lockfile changes for review
+      - name: Load the historical run and its old Pint metadata
         env:
-          COMPOSER_FIX: ${{ needs.detect.outputs.composer }}
-          NPM_FIX: ${{ needs.detect.outputs.npm }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          TOOL=composer
-          if [[ "$COMPOSER_FIX" == true ]]; then git add -- composer.lock .github/tools/pint/composer.lock; fi
-          if [[ "$NPM_FIX" == true ]]; then
-            TOOL=npm
-            git add -- package-lock.json
-            if [[ "$COMPOSER_FIX" == true ]]; then TOOL=combined; fi
-          fi
-          if git diff --cached --quiet; then exit 0; fi
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
-            echo "Main changed. Run the agent against the latest commit." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          tree=$(git write-tree)
-          branch="codex/$TOOL-audit-${tree:0:16}"
-          gh auth setup-git
-          if git ls-remote --exit-code origin "refs/heads/$branch"; then
-            git fetch --depth=1 origin "refs/heads/$branch"
-            if [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$tree" ]]; then
-              echo "The existing repair branch differs. Review it before continuing." >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
-          else
-            lookup_status=$?
-            if [[ $lookup_status != 2 ]]; then exit "$lookup_status"; fi
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Update $TOOL packages flagged by the security audit"
-            git push origin "HEAD:refs/heads/$branch"
-          fi
-          echo "[Open the prepared pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/49108024297"
+          gh api "$run" > "$RUNNER_TEMP/run.json"
+          gh api "$run/attempts/1/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/composer.lock?ref=037eebc5151157354f1ebdb6f667db0595fc68fe" > "$RUNNER_TEMP/old.lock"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          old = json.loads((Path(os.environ["RUNNER_TEMP"]) / "old.lock").read_text())
+          pint, = [pkg for pkg in old["packages-dev"] if pkg["name"] == "laravel/pint"]
+          assert pint["version"] == "v1.30.4"
+          path = Path(".github/tools/pint/composer.lock")
+          lock = json.loads(path.read_text())
+          assert [p["name"] for p in lock["packages"]] == ["laravel/pint"]
+          lock["packages"] = [pint]
+          path.write_text(json.dumps(lock, indent=4, ensure_ascii=False) + "\n")
+          PY
+          cp .github/tools/pint/composer.lock "$RUNNER_TEMP/before.lock"
+          echo "## Simulation only · Composer audit" >> "$GITHUB_STEP_SUMMARY"
+          echo "Replayed [Tests #117]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/49108024297) with the old Pint entry in the current formatter project. Nothing is published or installed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Audit Composer dependencies
+        id: audit
+        continue-on-error: true
+        run: composer --working-dir=.github/tools/pint --no-plugins --no-interaction audit --locked --format=json > "$RUNNER_TEMP/audit.json"
+
+      - name: Require an advisory and replay the production decision
+        id: detect
+        env:
+          OUTCOME: ${{ steps.audit.outcome }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, ".github/tools")
+          from test_repair import decide
+          temp = Path(os.environ["RUNNER_TEMP"])
+          run = json.loads((temp / "run.json").read_text())
+          jobs = json.loads((temp / "jobs.json").read_text())["jobs"]
+          audit = json.loads((temp / "audit.json").read_text())
+          assert os.environ["OUTCOME"] == "failure" and audit["advisories"]["laravel/pint"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          actions, notes = decide(run, jobs, repo, "037eebc5151157354f1ebdb6f667db0595fc68fe")
+          assert actions == {"composer"} and not decide(run, jobs, repo, os.environ["GITHUB_SHA"])[0]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("composer=true", file=output)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("**Failure reproduced.** The audit flagged laravel/pint v1.30.4. The agent selected a Composer repair. The stale-run check also passed.", file=summary)
+          PY
+
+      - name: Prepare the lockfile fix using the production repair script
+        if: steps.detect.outputs.composer == 'true'
+        run: python3 .github/tools/repair-composer-audit.py
+
+      - name: Confirm clean audit and show the proposed fix
+        run: |
+          set -euo pipefail
+          composer --working-dir=.github/tools/pint --no-plugins --no-interaction audit --locked
+          lock=.github/tools/pint/composer.lock
+          before="$RUNNER_TEMP/before.lock"
+          version=$(jq -er '.packages[0] | select(.name=="laravel/pint") | .version' "$lock")
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != v1.30.4 ]]
+          git diff --exit-code -- . ":(exclude)$lock"
+          diff -u --label before --label proposed "$before" "$lock" > "$RUNNER_TEMP/change.diff" || test "$?" = 1
+          {
+            echo "## Fix prepared and verified"
+            echo "| Package | Simulated failure | Proposed version | Second audit |"
+            echo "| --- | --- | --- | --- |"
+            echo "| laravel/pint | v1.30.4 | $version | Passed |"
+            echo ""
+            echo "A live repair would provide an **Open the prepared pull request** link here. This read-only rehearsal stops before publishing."
+            echo ""
+            echo '<details><summary>View proposed lockfile changes</summary>'
+            echo ""
+            echo '```diff'
+            cat "$RUNNER_TEMP/change.diff"
+            echo '```'
+            echo ""
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified proposed update from v1.30.4 to $version"
