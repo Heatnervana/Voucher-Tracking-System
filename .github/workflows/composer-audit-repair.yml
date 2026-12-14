@@ -1,0 +1,89 @@
+name: Prepare Composer audit fix
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  detect:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'failure' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      audit: ${{ steps.detect.outputs.audit }}
+    steps:
+      - name: Identify the failed step
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "audit=true" >> "$GITHUB_OUTPUT"
+          else
+            failed_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(any(.steps[]?; .name == "Audit Composer dependencies" and .conclusion == "failure")) | .id')
+            if [[ -n "$failed_jobs" ]]; then echo "audit=true" >> "$GITHUB_OUTPUT"; fi
+          fi
+
+  repair:
+    concurrency:
+      group: prepare-composer-audit-fix
+      cancel-in-progress: false
+    needs: detect
+    if: needs.detect.outputs.audit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the trusted main revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          coverage: none
+
+      - name: Resolve and verify affected packages
+        run: python3 .github/tools/repair-composer-audit.py
+
+      - name: Publish the verified lockfile changes for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- composer.lock .github/tools/pint/composer.lock
+          if git diff --cached --quiet; then exit 0; fi
+          tree=$(git write-tree)
+          branch="codex/composer-audit-${tree:0:16}"
+          gh auth setup-git
+          if git ls-remote --exit-code origin "refs/heads/$branch"; then
+            git fetch --depth=1 origin "refs/heads/$branch"
+            if [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$tree" ]]; then
+              echo "The existing repair branch differs. Review it before continuing." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          else
+            lookup_status=$?
+            if [[ $lookup_status != 2 ]]; then exit "$lookup_status"; fi
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Update Composer packages flagged by the security audit"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          echo "[Open the prepared pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
