@@ -1,4 +1,4 @@
-name: Prepare Composer audit fix
+name: Test repair agent
 
 on:
   workflow_run:
@@ -6,6 +6,12 @@ on:
     branches: [main]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      audit:
+        description: Check the selected lockfile and prepare compatible security fixes
+        type: choice
+        default: composer
+        options: [composer, npm]
 
 permissions: {}
 
@@ -16,34 +22,83 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'failure' &&
         github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.path == '.github/workflows/tests.yml' &&
         contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
-      audit: ${{ steps.detect.outputs.audit }}
+      composer: ${{ steps.detect.outputs.composer }}
+      npm: ${{ steps.detect.outputs.npm }}
+      retry: ${{ steps.detect.outputs.retry }}
     steps:
-      - name: Identify the failed step
+      - name: Check out the trusted main revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Explain failures and select repairs
         id: detect
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          AUDIT: ${{ inputs.audit }}
         run: |
+          set -eo pipefail
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "audit=true" >> "$GITHUB_OUTPUT"
+            case "$AUDIT" in
+              composer|npm) echo "$AUDIT=true" >> "$GITHUB_OUTPUT" ;;
+              *) exit 1 ;;
+            esac
           else
-            failed_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
-              --jq '.jobs[] | select(any(.steps[]?; .name == "Audit Composer dependencies" and .conclusion == "failure")) | .id')
-            if [[ -n "$failed_jobs" ]]; then echo "audit=true" >> "$GITHUB_OUTPUT"; fi
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" |
+              python3 .github/tools/test_repair.py diagnose
           fi
+
+  retry:
+    needs: detect
+    if: >-
+      needs.detect.outputs.retry == 'true' &&
+      github.event.workflow_run.head_sha == github.sha &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1 &&
+      contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Retry failed setup jobs once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          if [[ "$(gh api "$run" --jq '.run_attempt,.status')" != $'1\ncompleted' ]]; then
+            echo "A retry has already started." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api --method POST "$run/rerun-failed-jobs"
+          echo "[Check the one-time retry]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID)" >> "$GITHUB_STEP_SUMMARY"
 
   repair:
     concurrency:
-      group: prepare-composer-audit-fix
+      group: prepare-audit-fix
       cancel-in-progress: false
     needs: detect
-    if: needs.detect.outputs.audit == 'true'
+    if: >-
+      (needs.detect.outputs.composer == 'true' || needs.detect.outputs.npm == 'true') &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.head_sha == github.sha &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        contains(fromJSON('["push","schedule"]'), github.event.workflow_run.event)))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -56,22 +111,47 @@ jobs:
           persist-credentials: false
 
       - name: Set up PHP
+        if: needs.detect.outputs.composer == 'true'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.5'
           coverage: none
 
-      - name: Resolve and verify affected packages
+      - name: Resolve and verify affected Composer packages
+        if: needs.detect.outputs.composer == 'true'
         run: python3 .github/tools/repair-composer-audit.py
+
+      - name: Set up Node.js
+        if: needs.detect.outputs.npm == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Resolve and verify affected npm packages
+        if: needs.detect.outputs.npm == 'true'
+        run: python3 .github/tools/test_repair.py npm
 
       - name: Publish the verified lockfile changes for review
         env:
+          COMPOSER_FIX: ${{ needs.detect.outputs.composer }}
+          NPM_FIX: ${{ needs.detect.outputs.npm }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -- composer.lock .github/tools/pint/composer.lock
+          TOOL=composer
+          if [[ "$COMPOSER_FIX" == true ]]; then git add -- composer.lock .github/tools/pint/composer.lock; fi
+          if [[ "$NPM_FIX" == true ]]; then
+            TOOL=npm
+            git add -- package-lock.json
+            if [[ "$COMPOSER_FIX" == true ]]; then TOOL=combined; fi
+          fi
           if git diff --cached --quiet; then exit 0; fi
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Main changed. Run the agent against the latest commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           tree=$(git write-tree)
-          branch="codex/composer-audit-${tree:0:16}"
+          branch="codex/$TOOL-audit-${tree:0:16}"
           gh auth setup-git
           if git ls-remote --exit-code origin "refs/heads/$branch"; then
             git fetch --depth=1 origin "refs/heads/$branch"
@@ -83,7 +163,7 @@ jobs:
             lookup_status=$?
             if [[ $lookup_status != 2 ]]; then exit "$lookup_status"; fi
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-              commit -m "Update Composer packages flagged by the security audit"
+              commit -m "Update $TOOL packages flagged by the security audit"
             git push origin "HEAD:refs/heads/$branch"
           fi
           echo "[Open the prepared pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
