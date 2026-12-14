@@ -35,9 +35,11 @@ jobs:
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
           coverage: none
 
-      - name: Check Composer audit recovery decisions
+      - name: Check CI recovery decisions
         if: matrix.php == '8.5'
-        run: python3 .github/tools/test-composer-audit-repair.py
+        run: |
+          python3 .github/tools/test-composer-audit-repair.py
+          python3 .github/tools/test-repair-agent.py
 
       - name: Audit Composer dependencies
         if: matrix.php == '8.5'
@@ -46,7 +48,7 @@ jobs:
             if ! composer --working-dir="$directory" audit --locked --no-interaction; then
               {
                 echo "### Composer audit failed in \`$directory\`"
-                echo "For main, open [Prepare Composer audit fix]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/composer-audit-repair.yml) for the repair result and pull-request link."
+                echo "For failures on main, open [Test repair agent]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/composer-audit-repair.yml) for the repair result and pull-request link."
                 echo 'Open the audit step for the package name, advisory and affected versions.'
                 echo "Reproduce with \`composer --working-dir=$directory audit --locked\`."
                 echo "For an advisory, run \`composer --working-dir=$directory update vendor/package --minimal-changes\` with the affected package name, then audit and test the lockfile in a pull request."
@@ -110,6 +112,10 @@ jobs:
           php tests/Browser/fixture.php seed-workspace "$fixture"
           npx playwright test
 
+      - name: Find recovery guidance
+        if: failure() && github.event_name != 'pull_request'
+        run: echo "After Tests finishes, open the [Test repair agent]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/composer-audit-repair.yml) for guidance and any repair link." >> "$GITHUB_STEP_SUMMARY"
+
   windows-configuration:
     name: Windows configuration
     runs-on: windows-latest
@@ -135,3 +141,31 @@ jobs:
 
       - name: Test office maintenance app
         run: ./tests/office-maintenance.test.ps1
+
+      - name: Find recovery guidance
+        if: failure() && github.event_name != 'pull_request'
+        run: |
+          "After Tests finishes, open the [Test repair agent]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/workflows/composer-audit-repair.yml) for guidance." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+  pull-request-guidance:
+    if: failure() && github.event_name == 'pull_request'
+    needs: [tests, windows-configuration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out the guidance script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/tools
+
+      - name: Explain failed steps without making changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            python3 .github/tools/test_repair.py diagnose
