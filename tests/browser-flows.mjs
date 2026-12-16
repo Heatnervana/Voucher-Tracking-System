@@ -299,6 +299,8 @@ test('real Edge voucher workflows use isolated data', { timeout: 360000 }, async
             await page.click('#select-page-pdfs');
             await page.evaluate('window.confirm=()=>true');
             await page.click('#delete-selected-button');
+            await page.wait("document.querySelector('#voucher-review[open] [data-confirm-review]')?.disabled === false");
+            await page.click('[data-confirm-review]');
             await page.wait("document.body.textContent.includes('moved to the recycle bin')");
             assert.equal(inspect().vouchers, 0);
             assert.equal(inspect().trashed_pdfs, 2);
@@ -592,9 +594,12 @@ test('real Edge voucher workflows use isolated data', { timeout: 360000 }, async
             await page.key(' ', 'Space', 32);
             await page.wait("document.querySelector('#selected-pdf-count').textContent === '1 PDF selected'");
             await activate('#record-management summary');
-            await page.wait("!document.querySelector('[data-select-pdf]').checked && document.querySelector('#delete-selected-button').disabled");
+            await page.wait("document.querySelector('[data-select-pdf]').checked && !document.querySelector('#delete-selected-button').disabled");
             assert.equal(await visible('[data-select-pdf]'), false);
 
+            await activate('#record-management summary');
+            await activate('#clear-selection');
+            await activate('#record-management summary');
             assert.equal(await visible('select[name=amount_status]'), true);
             assert.equal(await page.evaluate("new Set([...document.querySelectorAll('.library-filter-row select')].map(select => select.getBoundingClientRect().top)).size"), 1, 'The four filters should share a desktop row.');
             await page.evaluate("document.querySelector('.library-filter-row select[name=month]').focus()");
@@ -857,6 +862,8 @@ test('real Edge voucher workflows use isolated data', { timeout: 360000 }, async
             assert.equal(await page.evaluate("document.querySelector('#selected-pdf-count').textContent"), '2 PDFs selected');
             const responseCount = page.responses.length;
             await page.click('#delete-selected-button');
+            await page.wait("document.querySelector('#voucher-review[open] [data-confirm-review]')?.disabled === false");
+            await page.click('[data-confirm-review]');
             await page.response('/vouchers', 200, responseCount);
             await page.wait("document.querySelector('#selected-pdf-count')?.textContent === '0 PDFs selected'");
             assert.equal(inspect().vouchers, 311);

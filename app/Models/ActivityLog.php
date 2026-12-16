@@ -12,6 +12,7 @@ class ActivityLog extends Model
     public const ACTIONS = [
         'voucher.viewed' => 'PDF viewed',
         'voucher.downloaded' => 'PDF downloaded',
+        'voucher.archive' => 'ZIP download started',
         'authorization.denied' => 'Access denied',
         'voucher.uploaded' => 'PDF uploaded',
         'voucher.replaced' => 'PDF replaced',

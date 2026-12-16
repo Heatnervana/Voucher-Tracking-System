@@ -82,12 +82,56 @@
 @endif
 <div class="library-results">
 <section class="panel table-panel library-table"><div class="panel-heading"><div><h2>Stored vouchers</h2><p class="muted">{{ number_format($vouchers->total()) }} {{ $vouchers->total() === 1 ? 'record' : 'records' }}</p></div></div>
-@if ($canManage)
-<details id="record-management" class="record-management">
-    <summary>Manage records</summary>
-    <p class="management-help">Select PDFs to delete records. Filter by folder and year to manage a folder.</p>
-    <a class="subtle-link management-year" href="{{ route('years.create') }}">New year</a>
-@endif
+<details id="record-management" class="record-management"
+    data-selection-key="{{ hash('sha256', csrf_token().'|'.auth()->id()) }}"
+    data-review="{{ route('vouchers.review') }}" @if (session('selection_cleared')) data-cleared @endif>
+    <summary>{{ $canManage ? 'Manage records' : 'Download records' }}</summary>
+    <div class="selection-toolbar">
+        <label class="pdf-selection"><input id="select-page-pdfs" type="checkbox" @disabled($vouchers->isEmpty())> Select all on this page</label>
+        <strong id="selected-pdf-count" role="status">0 PDFs selected</strong>
+        <button id="download-selected" class="button secondary" type="button" disabled>Download selected</button>
+        <button id="clear-selection" class="button secondary" type="button" disabled>Clear selection</button>
+        @if ($canManage)
+            <button id="delete-selected-button" class="button danger" type="button" disabled>Delete selected</button>
+            <form id="delete-selected-form" method="POST" action="{{ route('vouchers.destroy-selected') }}" hidden>
+                @csrf @method('DELETE')
+                <input type="hidden" name="scope" value="selected">
+                <input type="hidden" name="selection">
+                <input type="hidden" name="snapshot">
+            </form>
+        @endif
+        <p class="muted">Checked PDFs stay selected across pages and searches in this tab. Review the list before you confirm.</p>
+    </div>
+    <form id="period-selection" class="period-download">
+        <div><strong>Download by year or month</strong><p class="muted">This includes every voucher in the period and folder, regardless of your search or checkboxes.</p></div>
+        <label>Download year<select name="download_year" required>
+            <option value="">Choose year</option>
+            @foreach ($years as $year)<option value="{{ $year }}" @selected(($filters['year'] ?? '') == $year)>{{ $year }}</option>@endforeach
+        </select></label>
+        <label>Download month<select name="download_month">
+            <option value="">All months</option>
+            @foreach (range(1, 12) as $month)<option value="{{ $month }}" @selected(($filters['month'] ?? '') == $month)>{{ \Carbon\Carbon::create()->month($month)->format('F') }}</option>@endforeach
+        </select></label>
+        <label>Download folder<select name="download_type">
+            <option value="">All folders</option>
+            @foreach (['ADA', 'CHECK'] as $type)<option @selected(($filters['type'] ?? '') === $type)>{{ $type }}</option>@endforeach
+        </select></label>
+        <button class="button secondary" type="submit">Review period</button>
+    </form>
+    <p id="selection-error" class="notice error" role="alert" hidden></p>
+    <dialog id="voucher-review" aria-labelledby="review-heading" class="voucher-review">
+        <h2 id="review-heading">Review vouchers</h2>
+        <p id="review-total" role="status"></p>
+        <ul aria-label="Vouchers in this batch" tabindex="0"></ul>
+        <form id="download-archive" method="POST" action="{{ route('vouchers.archive') }}" class="button-row">
+            @csrf
+            @foreach (['scope', 'selection', 'year', 'month', 'type', 'snapshot'] as $field)
+                <input type="hidden" name="{{ $field }}" disabled>
+            @endforeach
+            <button class="button secondary" type="button" data-dismiss-review autofocus>Cancel</button>
+            <button class="button secondary" type="submit" data-confirm-review disabled>Download ZIP</button>
+        </form>
+    </dialog>
 @if ($canManage && isset($filters['year'], $filters['type']))
     <section class="panel bulk-delete-panel" aria-label="Delete saved vouchers by folder or month">
         <div><strong>Delete by folder or month</strong><p class="muted">These PDFs will move to the recycle bin. An administrator can restore them later.</p></div>
@@ -100,21 +144,12 @@
         </div>
     </section>
 @endif
-    @if ($canManage)
-    <form id="delete-selected-form" class="selection-toolbar" method="POST" action="{{ route('vouchers.destroy-selected') }}">
-        @csrf @method('DELETE')
-        <label class="pdf-selection"><input id="select-page-pdfs" type="checkbox" @disabled($vouchers->isEmpty())> Select all on this page</label>
-        <span id="selected-pdf-count" role="status" aria-live="polite">0 PDFs selected</span>
-        <button id="delete-selected-button" class="button danger" type="submit" disabled>Delete selected</button>
-        <p class="muted">Selections apply to this page only.</p>
-    </form>
     </details>
-    @endif
-    <div class="table-scroll"><table role="table" class="voucher-table"><thead><tr role="row">@if ($canManage)<th scope="col" class="management-cell">Select</th>@endif<th scope="col">DV number</th><th scope="col">Check / ADA</th><th scope="col">Payee</th><th scope="col" class="amount">Amount</th><th scope="col">Folder</th><th scope="col">Month</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup">
+    <div class="table-scroll"><table role="table" class="voucher-table"><thead><tr role="row"><th scope="col" class="management-cell">Select</th><th scope="col">DV number</th><th scope="col">Check / ADA</th><th scope="col">Payee</th><th scope="col" class="amount">Amount</th><th scope="col">Folder</th><th scope="col">Month</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup">
     @forelse ($vouchers as $voucher)
         @php($voucherMonth = \Carbon\Carbon::create()->month($voucher->month)->format('F'))
         <tr role="row" class="voucher-record" data-voucher-preview data-preview-folder="{{ $voucher->type }}" data-preview-period="{{ $voucherMonth }} {{ $voucher->year }}">
-            @if ($canManage)<td role="cell" class="management-cell"><label class="pdf-selection"><input type="checkbox" name="voucher_ids[]" value="{{ $voucher->id }}" form="delete-selected-form" data-select-pdf><span class="sr-only">Select PDF for DV {{ $voucher->dv_number }}, {{ $voucher->payee }}</span></label></td>@endif
+            <td role="cell" class="management-cell"><label class="pdf-selection"><input type="checkbox" value="{{ $voucher->id }}" data-select-pdf><span class="sr-only">Select PDF for DV {{ $voucher->dv_number }}, {{ $voucher->payee }}</span></label></td>
             <td role="cell" class="voucher-dv" data-label="DV number"><a class="record-link" href="{{ route('vouchers.show', $voucher) }}">{{ $voucher->dv_number }}</a></td><td role="cell" class="voucher-check" data-label="Check / ADA">{{ $voucher->checkada_no }}</td><td role="cell" class="voucher-payee" data-label="Payee"><span data-library-payee>{{ $voucher->payee }}</span>@if (in_array($voucher->utility_category, ['electricity', 'water'], true)) <span class="tag">{{ \App\VoucherUtilityCategory::LABELS[$voucher->utility_category] }}</span>@endif</td><td role="cell" class="amount" data-label="Amount" data-saved-amount data-saved-voucher-id="{{ $voucher->id }}">@if ($voucher->amount === null)<span class="tag">{{ $voucher->amount_status === 'pending' ? 'Reading amount…' : 'Amount needed' }}</span>@else PHP {{ number_format((float) $voucher->amount, 2) }}@endif</td><td role="cell" class="voucher-folder" data-label="Folder"><span class="tag">{{ $voucher->type }}</span><span class="muted">{{ $voucher->year }}</span></td>
             <td role="cell" class="voucher-month" data-label="Month">{{ $voucherMonth }}</td>
             <td role="cell" class="voucher-actions">
@@ -127,7 +162,7 @@
                 </div>
             </td>
         </tr>
-    @empty<tr><td colspan="{{ $canManage ? 8 : 7 }}" class="empty-state">
+    @empty<tr><td colspan="8" class="empty-state">
         @if ($hasFilters)
             <strong>No vouchers match your search</strong><span>Try another number or payee, or clear the filters to see all vouchers.</span><a class="button secondary" href="{{ route('vouchers.index') }}">Clear search and filters</a>
         @else
