@@ -103,7 +103,7 @@ if (($argv[1] ?? '') === 'prepare') {
     User::where('username', 'browser-employee')->update(['is_admin' => false]);
     VoucherYear::firstOrCreate(['year' => 2025]);
     $pdf = file_get_contents($project.'/tests/Fixtures/amount-5250-scan.pdf');
-    for ($row = 1; $row <= 12; $row++) {
+    for ($row = 1; $row <= 23; $row++) {
         $year = $row === 12 ? 2026 : 2025;
         $path = 'vouchers/'.$year.'/CHECK/03/workspace-'.$row.'.pdf';
         Storage::disk('local')->put($path, $pdf);

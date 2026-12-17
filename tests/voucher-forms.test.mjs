@@ -9,6 +9,7 @@ function runFormPage(browser) {
     vm.runInNewContext(source, {
         initializeWorkspaceNavigation() {},
         initializePayeePicker() {},
+        initializeVoucherSelection() {},
         watchVoucherAmounts() {},
         watchSavedVoucherAmounts() {},
         ...browser,

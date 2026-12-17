@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RecycleBinController;
 use App\Http\Controllers\VoucherController;
+use App\Http\Controllers\VoucherDownloadController;
 use App\Http\Controllers\YearController;
 use App\Http\Middleware\LockVoucherFiles;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,9 @@ Route::middleware(['auth', 'auth.session'])->group(function (): void {
     Route::middleware('password.changed')->group(function (): void {
         Route::redirect('/', '/vouchers');
         Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index');
+        Route::get('/vouchers/{voucher}/download', [VoucherController::class, 'download'])->name('vouchers.download');
+        Route::post('/vouchers/bulk/review', [VoucherDownloadController::class, 'review'])->middleware('throttle:30,1,voucher-review')->name('vouchers.review');
+        Route::post('/vouchers/bulk/download', [VoucherDownloadController::class, 'archive'])->middleware('throttle:10,1,voucher-download')->name('vouchers.archive');
         Route::get('/vouchers/payees', [VoucherController::class, 'payees'])->name('vouchers.payees');
         Route::get('/vouchers/amount-status', [VoucherController::class, 'savedAmountStatus'])->block(120, 1)->name('vouchers.amount-status');
         Route::get('/years', [YearController::class, 'index'])->name('years.index');
@@ -57,7 +61,6 @@ Route::middleware(['auth', 'auth.session'])->group(function (): void {
             Route::delete('/vouchers/bulk/month', [VoucherController::class, 'destroyMonth'])->middleware(LockVoucherFiles::class)->name('vouchers.destroy-month');
             Route::delete('/vouchers/bulk/selected', [VoucherController::class, 'destroySelected'])->middleware(LockVoucherFiles::class)->name('vouchers.destroy-selected');
             Route::delete('/vouchers/bulk/folder', [VoucherController::class, 'destroyFolder'])->middleware(LockVoucherFiles::class)->name('vouchers.destroy-folder');
-            Route::get('/vouchers/{voucher}/download', [VoucherController::class, 'download'])->name('vouchers.download');
             Route::post('/vouchers/{voucher}/move', [VoucherController::class, 'move'])->middleware(LockVoucherFiles::class)->name('vouchers.move');
             Route::patch('/vouchers/{voucher}/filename', [VoucherController::class, 'rename'])->middleware(LockVoucherFiles::class)->name('vouchers.rename');
             Route::patch('/vouchers/{voucher}/amount', [VoucherController::class, 'updateAmount'])->middleware(LockVoucherFiles::class)->name('vouchers.update-amount');

@@ -38,7 +38,7 @@ class StaffAccessTest extends TestCase
             ['vouchers.destroy-folder', 'DELETE'], ['vouchers.destroy', 'DELETE'],
             ['vouchers.move', 'POST'], ['vouchers.rename', 'PATCH'],
             ['vouchers.update-amount', 'PATCH'],
-            ['vouchers.download', 'GET'], ['years.create', 'GET'], ['years.store', 'POST'],
+            ['years.create', 'GET'], ['years.store', 'POST'],
         ];
     }
 
@@ -49,9 +49,10 @@ class StaffAccessTest extends TestCase
             ->assertOk()->assertSee('PLDT INC.')->assertSee('PHP 5,250.00')
             ->assertDontSee('name="amount_status"', false)->assertDontSee('More filters')->assertDontSee('Needs category')
             ->assertDontSee('Upload vouchers')->assertDontSee('Delete selected')
-            ->assertDontSee('Delete by folder')->assertDontSee('New year')->assertDontSee('data-select-pdf', false);
+            ->assertDontSee('Delete by folder')->assertDontSee('New year')->assertSee('data-select-pdf', false)->assertSee('Download records');
         $this->get(route('vouchers.show', $voucher))->assertOk()->assertSee('Open PDF')->assertDontSee('Edit filename')
-            ->assertDontSee('Delete saved voucher')->assertDontSee('Move voucher')->assertDontSee('Download');
+            ->assertDontSee('Delete saved voucher')->assertDontSee('Move voucher')->assertSee('Download');
+        $this->get(route('vouchers.download', $voucher))->assertOk()->assertDownload(basename($voucher->file_path));
         $this->get(route('vouchers.pdf', $voucher))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 

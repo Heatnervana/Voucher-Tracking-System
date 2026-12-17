@@ -382,14 +382,34 @@ body.office-workspace .payee-dialog .payee-close { width: 44px; height: 44px; pa
         cursor: pointer;
     }
     body.office-workspace .workspace-navigation { margin-bottom: 12px; border-radius: 10px; background: var(--rail-background); }
+    .office-workspace .workspace[data-navigation-ready] { position: relative; }
     .office-workspace .workspace-nav-slot[data-navigation-expanded] {
-        display: grid;
-        grid-template-rows: minmax(0, 0fr);
+        position: absolute;
+        z-index: 7;
+        inset-block-start: 14px;
+        inset-inline-start: var(--workspace-gutter);
+        inline-size: min(18rem, calc(100% - 2 * var(--workspace-gutter)));
         opacity: 0;
-        transition: grid-template-rows 200ms ease-out, opacity 160ms ease-out;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateX(-8px);
+        transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s 160ms;
     }
-    .office-workspace .workspace-nav-frame { min-height: 0; overflow: hidden; }
-    .office-workspace .workspace-nav-slot[data-navigation-expanded='true'] { grid-template-rows: minmax(0, 1fr); opacity: 1; }
+    .office-workspace .workspace-nav-slot[data-navigation-expanded='true'] {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: none;
+        transition-delay: 0s;
+    }
+    body.office-workspace [data-navigation-expanded] .workspace-navigation {
+        max-block-size: min(65dvh, 28rem);
+        grid-auto-rows: min-content;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        margin: 0;
+        box-shadow: 0 8px 24px rgb(27 38 44 / 20%);
+    }
     .office-workspace .workspace-nav-choices[aria-hidden='true'] { display: none; }
     .office-workspace .workspace-nav-choices {
         position: static;
@@ -443,4 +463,47 @@ body.office-workspace .payee-dialog .payee-close { width: 44px; height: 44px; pa
         animation: none;
         transition: none;
     }
+}
+
+/* Keep download choices separate from destructive record actions. */
+body.office-workspace .library-table:has(#record-management) .panel-heading { padding-inline-end: 180px; }
+body.office-workspace #record-management .selection-toolbar { gap: 8px 14px; border: 0; color: var(--port-deep); }
+#record-management .selection-toolbar strong { font-variant-numeric: tabular-nums; }
+#record-management .selection-toolbar [hidden] { display: none; }
+#record-management .period-download {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 0 18px;
+    border-top: 1px solid var(--port-line);
+}
+#record-management .period-download > div { flex: 1 0 100%; }
+#record-management .period-download p { margin: 4px 0 0; }
+#record-management .period-download label { display: grid; gap: 5px; font-size: 14px; }
+#record-management .period-download select { min-width: 138px; min-height: 44px; }
+.voucher-review {
+    width: min(560px, calc(100vw - 32px));
+    max-height: 88dvh;
+    padding: 22px;
+    border: 1px solid var(--port-line);
+    border-radius: 14px;
+    background: var(--workspace-paper);
+    color: var(--port-deep);
+}
+.voucher-review::backdrop { background: rgb(20 34 39 / 48%); }
+.voucher-review h2 { margin: 0; font-size: 21px; }
+.voucher-review p { margin: 8px 0 14px; }
+.voucher-review ul { max-height: 44dvh; overflow: auto; padding: 0; margin: 0; list-style: none; }
+.voucher-review li { padding: 10px 4px; border-top: 1px solid var(--port-line); font-weight: 600; overflow-wrap: anywhere; }
+.voucher-review li span { display: block; margin-top: 4px; color: var(--port-muted); font-size: 14px; font-weight: 400; }
+.voucher-review .button-row { justify-content: end; margin-top: 12px; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 600px) {
+    body.office-workspace .library-table:has(#record-management) .panel-heading { padding-inline-end: 12px; }
+    body.office-workspace .library-table #record-management summary { position: static; margin-block: 8px; }
+    body.office-workspace .library-table #record-management[open] { padding-block-start: 1px; }
+    #record-management .period-download label, #record-management .period-download button { width: 100%; }
+    #record-management .selection-toolbar > :is(label, strong) { width: 100%; }
+    #record-management .selection-toolbar button { flex: 1 0 auto; }
+    .voucher-review { padding: 16px; }
 }

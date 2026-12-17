@@ -128,7 +128,6 @@ footer, .login-foot { color: #536b75; font-size: 12px; }
 .clear-filters { display: inline-flex; align-items: center; min-height: 44px; color: #14536a; text-decoration: underline; text-underline-offset: 3px; }
 .record-management { padding: 0 22px; border-bottom: 1px solid #dce7e9; }
 .management-help { margin: 0; color: #536b75; line-height: 1.5; }
-.management-year { display: inline-flex; align-items: center; min-height: 44px; }
 .record-management .selection-toolbar { padding-inline: 0; }
 .record-management .bulk-delete-panel { box-shadow: none; margin: 12px 0; }
 .table-panel .management-cell, .table-panel .management-action { display: none; }

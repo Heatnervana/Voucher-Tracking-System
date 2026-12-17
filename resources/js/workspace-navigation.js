@@ -117,7 +117,11 @@ export function initializeWorkspaceNavigation() {
     toggle.hidden = false;
     railToggle.hidden = false;
     workspace.dataset.navigationReady = '';
-    toggle.addEventListener('click', () => setNavigation(toggle.getAttribute('aria-expanded') !== 'true'));
+    toggle.addEventListener('click', event => {
+        const opening = toggle.getAttribute('aria-expanded') !== 'true';
+        setNavigation(opening);
+        if (opening && event.detail === 0) triggerOf(groups[0]).focus({ preventScroll: true });
+    });
     railToggle.addEventListener('click', () => setNavigation(railToggle.getAttribute('aria-expanded') !== 'true'));
     narrow.addEventListener('change', () => setNavigation(false, nav.contains(document.activeElement)));
     setNavigation(false);

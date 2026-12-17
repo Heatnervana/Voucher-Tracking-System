@@ -8,6 +8,7 @@ use App\Jobs\ReadVoucherAmount;
 use App\Models\Voucher;
 use App\Models\VoucherYear;
 use App\StagedVoucherUpload;
+use App\VoucherBatch;
 use App\VoucherFilename;
 use App\VoucherRecycleBin;
 use App\VoucherUtilityCategory;
@@ -619,7 +620,7 @@ class VoucherController extends Controller
     }
 
     /**
-     * SECURITY: Management authorization comes from route middleware; saved records supply download paths.
+     * SECURITY: Both signed-in roles can download active records. Only the saved record supplies the path.
      */
     public function download(Voucher $voucher)
     {
@@ -860,10 +861,26 @@ class VoucherController extends Controller
     }
 
     /**
-     * SECURITY: Bulk selection accepts at most twenty distinct active voucher IDs before deletion.
+     * SECURITY: Reviewed selections may span multiple pages. Legacy single-page forms remain limited to 20.
      */
     public function destroySelected(Request $request): RedirectResponse
     {
+        if ($request->has('selection')) {
+            $batch = VoucherBatch::fromRequest($request, true);
+            $batch->verifyReview($request);
+
+            $response = $this->deleteVoucherScope(
+                Voucher::whereIntegerInRaw('id', array_column($batch->records, 'id')),
+                'your selection',
+                [],
+            );
+            if (! $request->session()->has('errors')) {
+                $response->with('selection_cleared', true);
+            }
+
+            return $response;
+        }
+
         $data = $request->validate([
             'voucher_ids' => ['required', 'array', 'min:1', 'max:20'],
             'voucher_ids.*' => ['required', 'integer', 'distinct', Rule::exists('vouchers', 'id')->whereNull('deleted_at')],

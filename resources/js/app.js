@@ -1,6 +1,7 @@
 import { watchVoucherAmounts } from './voucher-amounts';
 import { watchSavedVoucherAmounts } from './saved-voucher-amounts';
 import { initializeWorkspaceNavigation } from './workspace-navigation';
+import { initializeVoucherSelection } from './voucher-selection';
 import { initializePayeePicker } from './payee-picker';
 
 initializeWorkspaceNavigation();
@@ -556,53 +557,7 @@ if (form) {
     });
 }
 
-const deleteSelectedForm = document.querySelector('#delete-selected-form');
-
-if (deleteSelectedForm) {
-    const checkboxes = Array.from(document.querySelectorAll('[data-select-pdf]'));
-    const selectPage = document.querySelector('#select-page-pdfs');
-    const deleteButton = document.querySelector('#delete-selected-button');
-    const selectionCount = document.querySelector('#selected-pdf-count');
-    let submitting = false;
-
-    function updateSelection() {
-        const count = checkboxes.filter(checkbox => checkbox.checked).length;
-        selectionCount.textContent = count + (count === 1 ? ' PDF selected' : ' PDFs selected');
-        deleteButton.disabled = submitting || count === 0;
-        selectPage.checked = count > 0 && count === checkboxes.length;
-        selectPage.indeterminate = count > 0 && count < checkboxes.length;
-    }
-
-    selectPage.addEventListener('change', () => {
-        checkboxes.forEach(checkbox => { checkbox.checked = selectPage.checked; });
-        updateSelection();
-    });
-    checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelection));
-
-    document.querySelector('#record-management')?.addEventListener('toggle', event => {
-        if (!event.currentTarget.open) {
-            checkboxes.forEach(checkbox => { checkbox.checked = false; });
-            updateSelection();
-        }
-    });
-
-    deleteSelectedForm.addEventListener('submit', event => {
-        const count = checkboxes.filter(checkbox => checkbox.checked).length;
-        if (submitting || count === 0 || !window.confirm('Move the ' + count + ' selected PDF(s) and their voucher records to the recycle bin? You can restore them later.')) {
-            event.preventDefault();
-            return;
-        }
-        submitting = true;
-        updateSelection();
-    });
-
-    window.addEventListener('pageshow', () => {
-        submitting = false;
-        checkboxes.forEach(checkbox => { checkbox.checked = false; });
-        updateSelection();
-    });
-    updateSelection();
-}
+initializeVoucherSelection();
 
 const recycleForm = document.querySelector('#recycle-selection-form');
 if (recycleForm) {

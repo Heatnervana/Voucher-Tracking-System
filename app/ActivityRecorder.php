@@ -48,6 +48,21 @@ class ActivityRecorder
         ]);
     }
 
+    public function archive(User $actor, int $count, string $label): ActivityLog
+    {
+        return ActivityLog::create([
+            'actor_id' => $actor->id,
+            'actor_label' => $this->userLabel($actor),
+            'subject_type' => 'voucher',
+            'subject_id' => null,
+            'subject_label' => $count.($count === 1 ? ' PDF' : ' PDFs').' · '.$label,
+            'action' => 'voucher.archive',
+            'before' => [],
+            'after' => [],
+            'ip_address' => request()->ip(),
+        ]);
+    }
+
     public function authentication(?User $account, string $username, string $action): ActivityLog
     {
         $authenticated = $action !== 'auth.failed';

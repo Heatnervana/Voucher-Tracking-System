@@ -305,8 +305,8 @@ class VoucherUploadTest extends TestCase
         }
 
         $this->get(route('vouchers.index'))->assertOk()
-            ->assertSee('form="delete-selected-form"', false)
-            ->assertSee('name="voucher_ids[]"', false)
+            ->assertSee('id="delete-selected-form"', false)
+            ->assertSee('data-select-pdf', false)
             ->assertSee('Delete selected');
 
         $this->delete(route('vouchers.destroy-selected'), [

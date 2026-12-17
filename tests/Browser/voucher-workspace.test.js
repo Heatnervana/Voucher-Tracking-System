@@ -27,6 +27,22 @@ const firstPreview = page => page.getByRole('button', { name: 'Preview DV 750000
 const hoverNavIcon = { position: { x: 22, y: 22 } };
 const railTab = page => page.locator('[data-rail-toggle]');
 
+test('admins create years from Years without a duplicate in Manage records', async ({ page, isMobile }) => {
+    await signIn(page, true);
+    const activate = locator => isMobile ? locator.tap() : locator.click();
+    const management = page.locator('#record-management');
+    await activate(management.locator('summary'));
+    await expect(management.getByRole('button', { name: 'Download selected' })).toBeVisible();
+    await expect(management.locator('a[href$="/years/create"]')).toHaveCount(0);
+
+    if (isMobile) await page.getByRole('button', { name: 'Navigation' }).tap();
+    else await railTab(page).press('Enter');
+    await activate(yearTrigger(page));
+    await activate(page.getByRole('link', { name: 'Browse all years' }));
+    await activate(page.getByRole('link', { name: 'New year', exact: true }));
+    await expect(page.getByRole('heading', { name: 'New year folder' })).toBeVisible();
+});
+
 test('cargo ship fits the original Voucher Library header', async ({ page, isMobile }, testInfo) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signIn(page, true);
@@ -209,6 +225,41 @@ test('desktop sidebar is hidden until hovering the left tab and reveals icons on
     expect((await table.boundingBox()).x).toBe(tableStart.x);
 });
 
+test('hamburger opens a left overlay without shifting the voucher library', async ({ page, isMobile }, testInfo) => {
+    if (!isMobile) await page.setViewportSize({ width: 1048, height: 627 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page, true);
+    const hamburger = page.getByRole('button', { name: 'Navigation' });
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    const heading = page.getByRole('heading', { name: 'Voucher library' });
+    const before = await heading.boundingBox();
+    const toggleBounds = await hamburger.boundingBox();
+
+    if (isMobile) await hamburger.tap();
+    else await hamburger.press('Enter');
+
+    await expect(hamburger).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav).toBeVisible();
+    const panel = await nav.boundingBox();
+    expect(panel.x).toBeCloseTo(toggleBounds.x, 0);
+    expect(panel.y).toBeGreaterThan(toggleBounds.y + toggleBounds.height);
+    expect(panel.width).toBeLessThan(page.viewportSize().width - panel.x * 2);
+    expect(await heading.boundingBox()).toEqual(before);
+    if (process.env.WORKSPACE_CAPTURE === '1') {
+        await page.screenshot({ path: testInfo.outputPath('hamburger-left-overlay.png') });
+    }
+
+    if (isMobile) await page.locator('.brand-copy').tap();
+    else {
+        await expect(nav.getByRole('button', { name: 'Vouchers' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(hamburger).toBeFocused();
+    }
+    await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toHaveCount(0);
+    expect(await heading.boundingBox()).toEqual(before);
+});
+
 test('staff can toggle the navigation and use the Payees picker', async ({ page, isMobile }, testInfo) => {
     await signIn(page);
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
@@ -219,7 +270,7 @@ test('staff can toggle the navigation and use the Payees picker', async ({ page,
         await expect(payees).toHaveCount(0);
         await page.locator('.workspace-nav-slot').evaluate(slot => {
             slot.addEventListener('transitionrun', event => {
-                if (event.propertyName === 'grid-template-rows') slot.dataset.testTransition = 'running';
+                if (event.propertyName === 'transform') slot.dataset.testTransition = 'running';
             });
         });
         await hamburger.tap();
@@ -243,7 +294,7 @@ test('staff can toggle the navigation and use the Payees picker', async ({ page,
 
     const directory = page.getByRole('dialog', { name: 'Payees' });
     const search = directory.getByRole('searchbox', { name: 'Search payees' });
-    const payeeName = 'Harbor Records and Equipment Supplier 7';
+    const payeeName = 'Harbor Records and Equipment Supplier 11';
     const result = directory.getByRole('link', { name: payeeName + ' 1 voucher', exact: true });
     await expect(result).toBeVisible();
     if (process.env.WORKSPACE_CAPTURE === '1') await page.screenshot({ path: testInfo.outputPath('payee-picker.png'), animations: 'disabled' });
@@ -254,12 +305,12 @@ test('staff can toggle the navigation and use the Payees picker', async ({ page,
 
     if (isMobile) await payees.tap();
     else await payees.press('Enter');
-    await search.fill('Supplier 7');
+    await search.fill('Supplier 11');
     await directory.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(directory.getByRole('list', { name: 'Payees and voucher counts' }).getByRole('link')).toHaveCount(1);
     await result.click();
     await expect.poll(() => new URL(page.url()).searchParams.get('payee')).toBe(payeeName);
-    await expect(page.getByRole('link', { name: /Remove Payee.+Supplier 7/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Remove Payee.+Supplier 11/ })).toBeVisible();
     await expect(page.locator('.voucher-record')).toHaveCount(1);
     await expect(page.locator('.voucher-record')).toContainText(payeeName);
 });
@@ -522,4 +573,122 @@ test('default, hovered and selected text meet 4.5 to 1 contrast', async ({ page,
     await railTab(page).hover();
     await yearTrigger(page).hover(hoverNavIcon);
     expect(await contrast(yearChoice(page))).toBeGreaterThanOrEqual(4.5);
+});
+
+for (const admin of [true, false]) {
+    test((admin ? 'Admin' : 'Staff') + ' can download across pages and by period', async ({ page, isMobile }) => {
+        await signIn(page, admin);
+        await page.goto('/vouchers?q=Harbor');
+        const panel = page.locator('#record-management');
+        const selected = page.locator('[data-select-pdf]');
+        const count = page.locator('#selected-pdf-count');
+        const dialog = page.getByRole('dialog', { name: 'Review vouchers' });
+        const activate = async locator => isMobile ? locator.tap() : locator.click();
+        await activate(panel.locator('summary'));
+        await expect(page.locator('#delete-selected-button')).toHaveCount(admin ? 1 : 0);
+        await activate(selected.first());
+        await expect(count).toHaveText('1 PDF selected');
+        await activate(page.getByRole('link', { name: 'Page 2', exact: true }));
+        await expect(selected.first()).toBeVisible();
+        await expect(selected.first()).not.toBeChecked();
+        await activate(page.locator('#select-page-pdfs'));
+        await expect(count).toHaveText('4 PDFs selected');
+        await activate(page.locator('#select-page-pdfs'));
+        await expect(count).toHaveText('1 PDF selected');
+        await activate(selected.first());
+        await activate(page.getByRole('link', { name: 'Previous' }));
+        await expect(selected.first()).toBeChecked();
+        await expect(count).toHaveText('2 PDFs selected');
+        await page.reload();
+        await expect(selected.first()).toBeChecked();
+        await activate(panel.locator('summary'));
+        await activate(panel.locator('summary'));
+        await expect(selected.first()).toBeChecked();
+        await page.getByRole('search').getByPlaceholder('Search vouchers').fill('75000022');
+        await activate(page.getByRole('search').getByRole('button', { name: 'Search', exact: true }));
+        await expect(count).toHaveText('2 PDFs selected');
+        await expect(selected.first()).not.toBeChecked();
+        await activate(panel.getByRole('button', { name: 'Download selected' }));
+        await expect(dialog.getByRole('listitem')).toHaveCount(2);
+        await expect(dialog).toContainText('75000001');
+        await expect(dialog).toContainText('75000021');
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        const download = page.waitForEvent('download');
+        await activate(dialog.getByRole('button', { name: 'Download ZIP' }));
+        const zip = await download;
+        expect(zip.suggestedFilename()).toBe('Vouchers-selected.zip');
+        const bytes = await readFile(await zip.path());
+        expect(bytes.includes('workspace-1.pdf')).toBe(true);
+        expect(bytes.includes('workspace-21.pdf')).toBe(true);
+        expect(bytes.includes('workspace-22.pdf')).toBe(false);
+        await activate(panel.getByRole('button', { name: 'Clear selection' }));
+        await expect(count).toHaveText('0 PDFs selected');
+        await panel.getByLabel('Download year').selectOption('2026');
+        await panel.getByLabel('Download month').selectOption('3');
+        await panel.getByLabel('Download folder').selectOption('CHECK');
+        await activate(panel.getByRole('button', { name: 'Review period' }));
+        await expect(dialog.getByRole('listitem')).toHaveCount(1);
+        await expect(dialog).toContainText('75000012');
+        const period = page.waitForEvent('download');
+        await activate(dialog.getByRole('button', { name: 'Download ZIP' }));
+        expect((await period).suggestedFilename()).toBe('Vouchers-2026-03-CHECK.zip');
+        await page.reload();
+        await expect(selected.first()).not.toBeChecked();
+    });
+}
+
+test('keyboard review can be cancelled and selections are private to this login', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Desktop keyboard interaction.');
+    await signIn(page, true);
+    await page.goto('/vouchers?q=Harbor');
+    const summary = page.locator('#record-management summary');
+    const boxes = page.locator('[data-select-pdf]');
+    await summary.press('Enter');
+    await boxes.first().press('Space');
+    await page.getByRole('link', { name: 'Page 2', exact: true }).press('Enter');
+    await boxes.first().press('Space');
+    await page.locator('#delete-selected-button').press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Review vouchers' });
+    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    await expect(dialog.getByRole('button', { name: 'Move to recycle bin' })).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(boxes.first()).toBeChecked();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByLabel('Username')).toBeVisible();
+    sessionCookiesByRole.delete('admin');
+    await signIn(page);
+    await summary.press('Enter');
+    await expect(page.locator('#selected-pdf-count')).toHaveText('0 PDFs selected');
+    await expect(page.locator('[data-select-pdf]:checked')).toHaveCount(0);
+});
+
+test('admin confirms a two-page selection and can restore just those records', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'The desktop and mobile forms use the same recycle endpoint.');
+    await signIn(page, true);
+    await page.goto('/vouchers?q=Harbor');
+    const first = page.locator('[data-select-pdf]').first();
+    const ids = [];
+    await page.locator('#record-management summary').click();
+    ids.push(Number(await first.getAttribute('value')));
+    await first.check();
+    await page.getByRole('link', { name: 'Page 2', exact: true }).click();
+    ids.push(Number(await first.getAttribute('value')));
+    await first.check();
+    await page.locator('#delete-selected-button').click();
+    const review = page.getByRole('dialog', { name: 'Review vouchers' });
+    await expect(review.getByRole('listitem')).toHaveCount(2);
+    await expect(review).toContainText('75000001');
+    await expect(review).toContainText('75000021');
+    await review.getByRole('button', { name: 'Move to recycle bin' }).click();
+    await expect(page.getByText(/2 voucher\(s\) and PDF\(s\) moved to the recycle bin from your selection/)).toBeVisible();
+    await page.locator('#record-management summary').click();
+    await expect(page.locator('#selected-pdf-count')).toHaveText('0 PDFs selected');
+    const token = await page.locator('#delete-selected-form [name=_token]').inputValue();
+    const response = await page.request.post('/recycle-bin/restore-selected', {
+        data: { voucher_ids: ids, _token: token }, maxRedirects: 0,
+    });
+    expect(response.status()).toBe(302);
+    await page.goto('/vouchers?q=Harbor');
+    await expect(page.locator('.voucher-pagination')).toContainText('23 vouchers');
 });
