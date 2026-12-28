@@ -18,6 +18,6 @@
         "@laravel/multiplex": "^0.4.1"
     },
     "dependencies": {
-        "three": "0.187.0"
+        "three": "0.188.0"
     }
 }
